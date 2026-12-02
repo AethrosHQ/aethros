@@ -12,13 +12,13 @@
   ],
   "counts": {
     "background": 6,
+    "aura": 5,
     "body": 5,
     "outfit": 6,
-    "head": 6,
     "eyes": 5,
     "mouth": 5,
-    "item": 6,
-    "aura": 5
+    "head": 6,
+    "item": 6
   },
   "names": {
     "background": [
@@ -28,6 +28,13 @@
       "Golden Temple",
       "Aether Sky",
       "Glitch Void"
+    ],
+    "aura": [
+      "None",
+      "Faint",
+      "Glow",
+      "Aether",
+      "Radiant"
     ],
     "body": [
       "Teal",
@@ -44,14 +51,6 @@
       "Pit Jacket",
       "Burial Shroud"
     ],
-    "head": [
-      "Laurel",
-      "Greek Helm",
-      "Headset",
-      "Bucket Hat",
-      "Charon Hood",
-      "Asphodel Crown"
-    ],
     "eyes": [
       "Hollow Glow",
       "Green Candles",
@@ -66,6 +65,14 @@
       "Gold Grin",
       "Wail"
     ],
+    "head": [
+      "Laurel",
+      "Greek Helm",
+      "Headset",
+      "Bucket Hat",
+      "Charon Hood",
+      "Asphodel Crown"
+    ],
     "item": [
       "Chart Scroll",
       "Lyre",
@@ -73,13 +80,20 @@
       "Labrys",
       "Oil Lamp",
       "Obol Pouch"
-    ],
-    "aura": [
-      "None",
-      "Faint",
-      "Glow",
-      "Aether",
-      "Radiant"
     ]
+  },
+  "rules": {
+    "auraIndexEqualsTier": true,
+    "auraNoneIndex": 0,
+    "goldBody": {
+      "layer": "body",
+      "index": 3,
+      "minTier": 3,
+      "fallbackIndex": 0
+    },
+    "obol": {
+      "layer": "mouth",
+      "index": 0
+    }
   }
 }

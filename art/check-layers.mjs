@@ -4,7 +4,8 @@
 //
 // Asserts, for every layer listed in the manifest:
 //   - the declared number of variants exists as web/public/layers/<layer>/<n>.png
-//   - one trait name per variant
+//   - one trait name per variant, counts/names keyed in compositing order
+//   - the trait rules (aura = tier, gold body tier gate, obol mouth)
 //   - each PNG is exactly size x size, RGBA (4 channels)
 //   - backgrounds are fully opaque
 //   - aura/0 (tier 0) is fully transparent
@@ -32,6 +33,12 @@ const EXPECTED_COUNTS = {
   aura: 5,
 };
 const EXPECTED_ORDER = ["background", "aura", "body", "outfit", "eyes", "mouth", "head", "item"];
+const EXPECTED_RULES = {
+  auraIndexEqualsTier: true,
+  auraNoneIndex: 0,
+  goldBody: { layer: "body", index: 3, minTier: 3, fallbackIndex: 0 },
+  obol: { layer: "mouth", index: 0 },
+};
 
 const failures = [];
 const fail = (msg) => failures.push(msg);
@@ -112,6 +119,17 @@ async function main() {
       } else if (names.some((n) => typeof n !== "string" || n.trim() === "")) {
         fail(`manifest.names.${layer} has an empty name`);
       }
+    }
+    for (const key of ["counts", "names"]) {
+      const keys = Object.keys(manifest[key] ?? {});
+      if (JSON.stringify(keys) !== JSON.stringify(EXPECTED_ORDER)) {
+        fail(`manifest.${key} keys are ${JSON.stringify(keys)}, expected the order ${JSON.stringify(EXPECTED_ORDER)}`);
+      }
+    }
+    if (manifest.rules === undefined) {
+      fail("manifest.rules is missing");
+    } else if (JSON.stringify(manifest.rules) !== JSON.stringify(EXPECTED_RULES)) {
+      fail(`manifest.rules is ${JSON.stringify(manifest.rules)}, expected ${JSON.stringify(EXPECTED_RULES)}`);
     }
     if (manifest.names?.mouth?.[0] !== "Obol Coin") fail(`mouth 0 must be "Obol Coin"`);
     if (manifest.names?.aura?.[0] !== "None") fail(`aura 0 must be "None"`);

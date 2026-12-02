@@ -1218,6 +1218,20 @@ const LAYERS = {
 
 const ORDER = ["background", "aura", "body", "outfit", "eyes", "mouth", "head", "item"];
 
+/**
+ * Trait rules the renderer must apply when deriving indices from a seed:
+ * - the aura index is the tier index (aura 0 "None" is fully transparent);
+ * - the Gold body only appears for tier >= minTier; a lower-tier roll of it
+ *   uses fallbackIndex instead;
+ * - the obol coin is the signature mouth trait.
+ */
+const RULES = {
+  auraIndexEqualsTier: true,
+  auraNoneIndex: 0,
+  goldBody: { layer: "body", index: 3, minTier: 3, fallbackIndex: 0 },
+  obol: { layer: "mouth", index: 0 },
+};
+
 function toPng(cv) {
   return sharp(Buffer.from(cv.d), { raw: { width: S, height: S, channels: 4 } })
     .png({ compressionLevel: 9, adaptiveFiltering: false, palette: false })
@@ -1244,11 +1258,8 @@ async function main() {
       n++;
     }
   }
-  // counts in a stable, documented key order
-  manifest.counts = Object.fromEntries(
-    ["background", "body", "outfit", "head", "eyes", "mouth", "item", "aura"].map((k) => [k, manifest.counts[k]]),
-  );
-  manifest.names = Object.fromEntries(Object.keys(manifest.counts).map((k) => [k, manifest.names[k]]));
+  // counts and names are keyed in compositing order (filled in the loop above)
+  manifest.rules = RULES;
   writeFileSync(join(ART_DIR, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
   console.log(`built ${n} layers into web/public/layers and art/manifest.json`);
 }
