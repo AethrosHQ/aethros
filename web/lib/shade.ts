@@ -1,4 +1,5 @@
 import { createPublicClient, formatEther, http } from "viem";
+import { isContractRevert } from "./errors";
 import { activeChain } from "./chain";
 import { contracts } from "./contracts";
 import manifest from "./manifest.json";
@@ -37,8 +38,9 @@ export function formatHype(wei: bigint): string {
 export async function readShade(id: bigint): Promise<ShadeData | null> {
   try {
     await publicClient.readContract({ ...contracts.nft, functionName: "ownerOf", args: [id] });
-  } catch {
-    return null;
+  } catch (err) {
+    if (isContractRevert(err)) return null; // unminted or burned
+    throw err; // RPC/transport failure: let the route answer 502
   }
   // multicall3 availability on Elysium is not guaranteed, so plain parallel reads.
   const [tier, seed, account, pending, harvests] = await Promise.all([

@@ -20,7 +20,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   try {
     shade = await readShade(id);
   } catch {
-    return NextResponse.json({ error: "Chain unavailable" }, { status: 502 });
+    return NextResponse.json({ error: "Chain unavailable" }, { status: 502, headers: { "Cache-Control": "no-store" } });
   }
   if (!shade) return notFound();
 

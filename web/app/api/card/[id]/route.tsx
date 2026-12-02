@@ -60,17 +60,23 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   try {
     shade = await readShade(id);
   } catch {
-    return Response.json({ error: "Chain unavailable" }, { status: 502 });
+    return Response.json({ error: "Chain unavailable" }, { status: 502, headers: { "Cache-Control": "no-store" } });
   }
   if (!shade) return notFound();
 
-  const [art, regular, bold, logo, wordmark] = await Promise.all([
-    artPng(shade),
-    read(fontFile(400)),
-    read(fontFile(700)),
-    read("public/brand/logo.svg"),
-    read("public/brand/wordmark.svg"),
-  ]);
+  let art: Buffer, regular: Buffer, bold: Buffer, logo: Buffer, wordmark: Buffer;
+  try {
+    [art, regular, bold, logo, wordmark] = await Promise.all([
+      artPng(shade),
+      read(fontFile(400)),
+      read(fontFile(700)),
+      read("public/brand/logo.svg"),
+      read("public/brand/wordmark.svg"),
+    ]);
+  } catch {
+    cache.clear();
+    return Response.json({ error: "Card rendering failed" }, { status: 500, headers: { "Cache-Control": "no-store" } });
+  }
   const style = TIER_STYLE[Math.min(shade.tier, TIER_STYLE.length - 1)];
   const accent = style.accent;
 
