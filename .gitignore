@@ -6,7 +6,7 @@
 # Build output
 out/
 cache/
-broadcast/*/31337/
+contracts/broadcast/
 node_modules/
 .next/
 dist/
