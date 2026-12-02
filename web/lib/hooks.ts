@@ -8,8 +8,9 @@ import { harvestPoolAbi, shadeNftAbi, summoningUrnAbi } from "./abi";
 import { activeChain } from "./chain";
 import { useAddresses, useDeployment } from "./deployment-context";
 import { friendlyError } from "./errors";
-import { advanceCursor, resolveStartBlock, uniqueIds, type LogCursor } from "./logs";
-import type { UrnState } from "./summon";
+import { ARBSYS_ADDRESS, arbSysAbi } from "./arbsys";
+import { advanceCursor, resolveStartBlock, scanLogs, uniqueIds, type LogCursor } from "./logs";
+import { commitStatus, type CommitStatus, type UrnState } from "./summon";
 
 /** First block for log scans: NEXT_PUBLIC_START_BLOCK, else the recorded deploy block, else 0. */
 export function useStartBlock(): bigint {
@@ -133,9 +134,27 @@ export type OwnedShade = {
   harvests: number;
 };
 
+type OwnedApi = { launched: false } | { launched: true; updatedAt: number; block: string; ids: string[] };
+
+/** Candidate ids from the server's cached ownerOf sweep, or null when the API cannot answer. */
+async function ownedFromApi(owner: string): Promise<{ ids: bigint[]; block: bigint } | null> {
+  try {
+    const res = await fetch(`/api/owned/${owner}`);
+    if (!res.ok) return null;
+    const j = (await res.json()) as OwnedApi;
+    if (!j.launched) return null;
+    return { ids: j.ids.map((x) => BigInt(x)), block: BigInt(j.block) };
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Shades currently held by `owner`: Transfer logs with `to = owner` give candidates, a multicall
- * of ownerOf confirms which are still held, then values are read in one more batch.
+ * Shades currently held by `owner`. Candidates come from /api/owned (the server's cached,
+ * supply-wide ownerOf sweep) plus Transfer logs to `owner` since that sweep's block, so a Shade
+ * received in the last few seconds still shows. Only when the API fails does the page fall back
+ * to scanning every Transfer to `owner` from the deploy block. A multicall of ownerOf then
+ * confirms which are still held, and values are read in one more batch.
  */
 export function useOwnedShades(owner: `0x${string}` | undefined) {
   const { nft, pool } = useAddresses();
@@ -149,14 +168,24 @@ export function useOwnedShades(owner: `0x${string}` | undefined) {
       if (!owner || !client) return [];
       const latest = await client.getBlockNumber();
       const transferEvent = shadeNftAbi.find((x) => x.type === "event" && x.name === "Transfer")!;
-      // Received token ids only grow, so the scan resumes where the last poll stopped.
-      const key = `transfers-to:${client.chain.id}:${nft.toLowerCase()}:${owner.toLowerCase()}:${start}`;
-      const cursor = await advanceCursor(getCursor<bigint>(key), start, latest, async (fromBlock, toBlock) => {
+      const receivedIds = async (fromBlock: bigint, toBlock: bigint) => {
         const logs = await client.getLogs({ address: nft, event: transferEvent, args: { to: owner }, fromBlock, toBlock, strict: true });
         return logs.map((l) => l.args.tokenId);
-      });
-      setCursor(key, cursor);
-      const candidates = uniqueIds(cursor.items);
+      };
+
+      let candidates: bigint[];
+      const api = await ownedFromApi(owner);
+      if (api) {
+        // Top up with anything received after the sweep; a failed top-up just shows the sweep.
+        const fresh = api.block <= latest ? await scanLogs(receivedIds, api.block, latest).catch(() => [] as bigint[]) : [];
+        candidates = uniqueIds([...api.ids, ...fresh]);
+      } else {
+        // Fallback: received token ids only grow, so the scan resumes where the last poll stopped.
+        const key = `transfers-to:${client.chain.id}:${nft.toLowerCase()}:${owner.toLowerCase()}:${start}`;
+        const cursor = await advanceCursor(getCursor<bigint>(key), start, latest, receivedIds);
+        setCursor(key, cursor);
+        candidates = uniqueIds(cursor.items);
+      }
       if (candidates.length === 0) return [];
 
       const owners = await client.multicall({
@@ -204,6 +233,69 @@ export function useOwnedShades(owner: `0x${string}` | undefined) {
   });
 }
 
+export type UnrevealedCommit = {
+  id: bigint;
+  count: number;
+  maxTier: number;
+  target: bigint;
+  fromBlock: bigint;
+  status: CommitStatus;
+};
+
+/**
+ * Commits by `user` that are not revealed yet. `Committed` logs (user is indexed) are scanned
+ * incrementally from the deploy block, then one multicall reads which are still unrevealed.
+ */
+export function useUnrevealedCommits(user: `0x${string}` | undefined) {
+  const { urn } = useAddresses();
+  const client = usePublicClient();
+  const start = useStartBlock();
+  return useQuery({
+    queryKey: ["unrevealed", urn, user, start.toString()],
+    enabled: !!user && !!client,
+    refetchInterval: 6_000,
+    queryFn: async (): Promise<UnrevealedCommit[]> => {
+      if (!user || !client) return [];
+      const latest = await client.getBlockNumber();
+      type Row = { id: bigint; count: number; maxTier: number; target: bigint; block: bigint };
+      const key = `committed-by:${client.chain.id}:${urn.toLowerCase()}:${user.toLowerCase()}:${start}`;
+      const cursor = await advanceCursor(getCursor<Row>(key), start, latest, async (fromBlock, toBlock) => {
+        const logs = await client.getContractEvents({
+          address: urn,
+          abi: summoningUrnAbi,
+          eventName: "Committed",
+          args: { user },
+          fromBlock,
+          toBlock,
+          strict: true,
+        });
+        return logs.map((l) => ({ id: l.args.id, count: l.args.count, maxTier: l.args.maxTier, target: l.args.target, block: l.blockNumber }));
+      });
+      setCursor(key, cursor);
+      if (cursor.items.length === 0) return [];
+
+      const [rows, arbBlock] = await Promise.all([
+        client.multicall({
+          allowFailure: false,
+          contracts: cursor.items.map((c) => ({ address: urn, abi: summoningUrnAbi, functionName: "commits", args: [c.id] }) as const),
+        }),
+        client.readContract({ address: ARBSYS_ADDRESS, abi: arbSysAbi, functionName: "arbBlockNumber" }).catch(() => null),
+      ]);
+      return cursor.items
+        .map((c, i) => ({
+          id: c.id,
+          count: c.count,
+          maxTier: c.maxTier,
+          target: c.target,
+          fromBlock: c.block,
+          status: commitStatus(rows[i][5], c.target, arbBlock),
+        }))
+        .filter((c) => c.status !== "revealed")
+        .sort((a, b) => (a.id < b.id ? -1 : 1));
+    },
+  });
+}
+
 export type TxStatus = "idle" | "simulating" | "signing" | "confirming" | "success" | "error";
 
 type WriteParams<abi extends Abi, fn extends ContractFunctionName<abi, "nonpayable" | "payable">> = {
@@ -229,6 +321,7 @@ export function useContractTx() {
   const run = useCallback(
     async <abi extends Abi, fn extends ContractFunctionName<abi, "nonpayable" | "payable">>(
       params: WriteParams<abi, fn>,
+      opts?: { onHash?: (hash: `0x${string}`) => void },
     ): Promise<TransactionReceipt | null> => {
       setError(null);
       setHash(null);
@@ -240,6 +333,7 @@ export function useContractTx() {
         setStatus("signing");
         const h = await writeContract(config, sim.request);
         setHash(h);
+        opts?.onHash?.(h);
         setStatus("confirming");
         const receipt = await waitForTransactionReceipt(config, { hash: h, chainId: activeChain.id });
         if (receipt.status !== "success") throw new Error("The transaction reverted.");

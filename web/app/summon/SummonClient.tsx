@@ -12,38 +12,64 @@ import { ARBSYS_ADDRESS, arbSysAbi } from "@/lib/arbsys";
 import { activeChain } from "@/lib/chain";
 import { useAddresses } from "@/lib/deployment-context";
 import { percent } from "@/lib/format";
-import { txLabel, useContractTx, useNow, useUrnState, useWalletState } from "@/lib/hooks";
+import {
+  txLabel,
+  useContractTx,
+  useNow,
+  useUnrevealedCommits,
+  useUrnState,
+  useWalletState,
+  type UnrevealedCommit,
+} from "@/lib/hooks";
 import { advanceCursor, type LogCursor } from "@/lib/logs";
-import { clampCount, revealPhase, summonBlock, summonBlockMessage } from "@/lib/summon";
-import { multLabel, oddsLabel, tierAvailability, tierValue, TIERS } from "@/lib/tiers";
+import {
+  clampCount,
+  evLabel,
+  expectedValueBps,
+  parseStoredPending,
+  revealPhase,
+  serializePending,
+  summonBlock,
+  summonBlockMessage,
+  type StoredPending,
+} from "@/lib/summon";
+import { multLabel, oddsLabel, tierAvailability, tierInfo, tierValue } from "@/lib/tiers";
 
-type PendingCommit = { id: bigint; target: bigint; count: number; maxTier: number; fromBlock: bigint };
+type PendingCommit = Extract<StoredPending, { kind: "commit" }>;
+type PendingTx = Extract<StoredPending, { kind: "tx" }>;
 
 const HASH_WINDOW = 256n;
 const storageKey = (addr: string) => `aethros.pending.${addr.toLowerCase()}`;
 
-function savePending(addr: string, c: PendingCommit | null) {
+function savePending(addr: string, p: StoredPending | null) {
   try {
-    if (c) {
-      window.localStorage.setItem(
-        storageKey(addr),
-        JSON.stringify({ ...c, id: c.id.toString(), target: c.target.toString(), fromBlock: c.fromBlock.toString() }),
-      );
-    } else window.localStorage.removeItem(storageKey(addr));
+    if (p) window.localStorage.setItem(storageKey(addr), serializePending(p));
+    else window.localStorage.removeItem(storageKey(addr));
   } catch {
     // storage unavailable: resuming after a reload just won't work
   }
 }
 
-function loadPending(addr: string): PendingCommit | null {
+function loadPending(addr: string): StoredPending | null {
   try {
-    const raw = window.localStorage.getItem(storageKey(addr));
-    if (!raw) return null;
-    const j = JSON.parse(raw);
-    return { id: BigInt(j.id), target: BigInt(j.target), count: j.count, maxTier: j.maxTier, fromBlock: BigInt(j.fromBlock) };
+    return parseStoredPending(window.localStorage.getItem(storageKey(addr)));
   } catch {
     return null;
   }
+}
+
+/** The commit recorded in a confirmed summon receipt, if any. */
+function commitFromReceipt(receipt: { logs: readonly unknown[]; blockNumber: bigint }): PendingCommit | null {
+  const [ev] = parseEventLogs({ abi: summoningUrnAbi, eventName: "Committed", logs: receipt.logs as never });
+  if (!ev) return null;
+  return {
+    kind: "commit",
+    id: ev.args.id,
+    target: ev.args.target,
+    count: ev.args.count,
+    maxTier: ev.args.maxTier,
+    fromBlock: receipt.blockNumber,
+  };
 }
 
 export function SummonClient() {
@@ -51,14 +77,15 @@ export function SummonClient() {
   const wallet = useWalletState();
   const { state, isLoading, isError } = useUrnState();
   const [count, setCount] = useState(1);
-  const [pending, setPending] = useState<PendingCommit | null>(null);
+  const [pending, setPending] = useState<StoredPending | null>(null);
   const [revealed, setRevealed] = useState<RevealedShade[] | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const tx = useContractTx();
   const { switchChain } = useSwitchChain();
 
   const maxPerTx = state?.maxPerTx ?? 5;
   const n = clampCount(count, maxPerTx);
-  const { data: maxTier } = useReadContract({
+  const { data: maxTier, isFetching: maxTierFetching } = useReadContract({
     address: urn,
     abi: summoningUrnAbi,
     functionName: "currentMaxTier",
@@ -94,13 +121,31 @@ export function SummonClient() {
     );
   }
 
+  const track = (p: StoredPending | null) => {
+    if (wallet.address) savePending(wallet.address, p);
+    setPending(p);
+  };
+
+  if (pending?.kind === "tx") {
+    return (
+      <ConfirmingPanel
+        pendingTx={pending}
+        onCommitted={(c) => track(c)}
+        onFailed={(msg) => {
+          track(null);
+          setNotice(msg);
+          tx.reset();
+        }}
+      />
+    );
+  }
+
   if (pending) {
     return (
       <PendingPanel
         commit={pending}
         onRevealed={(shades) => {
-          if (wallet.address) savePending(wallet.address, null);
-          setPending(null);
+          track(null);
           setRevealed(shades);
         }}
       />
@@ -111,21 +156,22 @@ export function SummonClient() {
   const block = summonBlock(state, n, wallet);
   const tiers = tierAvailability(maxTier);
   const waveLeft = Math.max(0, state.waveCap - Number(state.reserved));
+  const ev = maxTier === undefined ? null : expectedValueBps(maxTier);
 
   async function onSummon() {
-    const receipt = await tx.run({ address: urn, abi: summoningUrnAbi, functionName: "commit", args: [n], value: total });
-    if (!receipt) return;
-    const [ev] = parseEventLogs({ abi: summoningUrnAbi, eventName: "Committed", logs: receipt.logs });
-    if (!ev) return;
-    const c: PendingCommit = {
-      id: ev.args.id,
-      target: ev.args.target,
-      count: ev.args.count,
-      maxTier: ev.args.maxTier,
-      fromBlock: receipt.blockNumber,
-    };
-    if (wallet.address) savePending(wallet.address, c);
-    setPending(c);
+    if (maxTier === undefined) return;
+    setNotice(null);
+    // The tier shown is the floor: if commits land first and lower it, the Urn reverts instead.
+    const shownCap = maxTier;
+    const count = n;
+    const receipt = await tx.run(
+      { address: urn, abi: summoningUrnAbi, functionName: "commit", args: [count, shownCap], value: total },
+      // Saved as soon as the wallet returns the hash, so a reload before the receipt still finds it.
+      { onHash: (hash) => track({ kind: "tx", hash, count, maxTier: shownCap }) },
+    );
+    if (!receipt) return; // ConfirmingPanel (if a hash was saved) or the error notice takes over
+    const c = commitFromReceipt(receipt);
+    if (c) track(c);
   }
 
   return (
@@ -231,19 +277,175 @@ export function SummonClient() {
               Switch to Elysium
             </button>
           ) : (
-            <button type="button" className="btn-obol w-full !py-4 !text-base" onClick={onSummon} disabled={!!block || tx.busy}>
-              {txLabel(tx.status) ?? `Summon ${n} Shade${n > 1 ? "s" : ""}`}
+            <button
+              type="button"
+              className="btn-obol w-full !py-4 !text-base"
+              onClick={onSummon}
+              disabled={!!block || tx.busy || maxTier === undefined || maxTierFetching}
+            >
+              {txLabel(tx.status) ??
+                (maxTier === undefined || maxTierFetching ? "Reading the Reserve…" : `Summon ${n} Shade${n > 1 ? "s" : ""}`)}
             </button>
           )}
           {block && block.kind !== "wrongChain" && <Notice>{summonBlockMessage(block)}</Notice>}
+          {notice && <Notice tone="error">{notice}</Notice>}
           {tx.error && <Notice tone="error">{tx.error}</Notice>}
           <p className="text-xs leading-relaxed text-mist-faint">
             85% of the price funds the Reserve that fills Shade wallets, 10% goes to the Harvest pool and 5% to the
-            treasury. Shades hold 0.85× the price on average. Results are final: there is no refund or re-roll.
+            treasury.{" "}
+            {ev === null ? (
+              "Shades hold up to 0.85× the price on average."
+            ) : (
+              <>
+                With the current cap (up to {tierInfo(maxTier!).name}) a Shade holds{" "}
+                <span className="text-mist">{evLabel(ev)}</span> the price on average
+                {ev < 8500 ? "; it is 0.85× only when every tier is open" : ""}.
+              </>
+            )}{" "}
+            Your summon locks in the cap shown here, or fails without summoning if another summon lowers it first.
+            Results are final: there is no refund or re-roll.
           </p>
         </div>
       </Panel>
+
+      {wallet.address && (
+        <UnrevealedList
+          user={wallet.address}
+          onOpen={(c) =>
+            track({ kind: "commit", id: c.id, target: c.target, count: c.count, maxTier: c.maxTier, fromBlock: c.fromBlock })
+          }
+        />
+      )}
     </div>
+  );
+}
+
+/** Waits for a submitted summon's receipt (also after a reload), then hands over the commit. */
+function ConfirmingPanel({
+  pendingTx,
+  onCommitted,
+  onFailed,
+}: {
+  pendingTx: PendingTx;
+  onCommitted: (c: PendingCommit) => void;
+  onFailed: (msg: string) => void;
+}) {
+  const client = usePublicClient();
+  const [slow, setSlow] = useState(false);
+  // Latest callbacks without restarting the wait on every parent render.
+  const cb = useRef({ onCommitted, onFailed });
+  cb.current = { onCommitted, onFailed };
+
+  useEffect(() => {
+    if (!client) return;
+    const { onCommitted, onFailed } = {
+      onCommitted: (c: PendingCommit) => cb.current.onCommitted(c),
+      onFailed: (m: string) => cb.current.onFailed(m),
+    };
+    let stop = false;
+    const t = setTimeout(() => setSlow(true), 30_000);
+    (async () => {
+      for (let attempt = 0; !stop; attempt++) {
+        try {
+          const receipt = await client.waitForTransactionReceipt({ hash: pendingTx.hash, timeout: 60_000 });
+          if (stop) return;
+          if (receipt.status !== "success") {
+            onFailed("Your summon transaction reverted. No Shade was summoned and the price was not taken.");
+            return;
+          }
+          const c = commitFromReceipt(receipt);
+          if (c) onCommitted(c);
+          else onFailed("The transaction confirmed but no summon was recorded in it.");
+          return;
+        } catch {
+          // Not found yet or the RPC hiccupped: keep waiting.
+          await new Promise((r) => setTimeout(r, Math.min(10_000, 2_000 * (attempt + 1))));
+        }
+      }
+    })();
+    return () => {
+      stop = true;
+      clearTimeout(t);
+    };
+  }, [client, pendingTx.hash]);
+
+  return (
+    <Panel className="relative mx-auto flex max-w-2xl flex-col items-center gap-6 overflow-hidden p-6 text-center sm:p-10">
+      <Motes count={10} />
+      <UrnSprite className="h-44 w-auto" glow />
+      <div>
+        <p className="label-pixel text-ghost">Sent</p>
+        <h2 className="mt-2 text-2xl font-bold sm:text-3xl">
+          Confirming your summon of {pendingTx.count} Shade{pendingTx.count > 1 ? "s" : ""}
+        </h2>
+        <p className="mt-2 text-sm text-mist-muted">
+          Tier cap up to {tierInfo(pendingTx.maxTier).name}. You can reload this page: the summon is tracked by its
+          transaction.
+        </p>
+      </div>
+      <p className="tabular break-all text-xs text-mist-faint">tx {pendingTx.hash}</p>
+      {slow && <Notice>Still waiting for the receipt. Elysium may be slow right now.</Notice>}
+    </Panel>
+  );
+}
+
+/** Summons by this wallet that have not been revealed yet, read from Committed logs. */
+function UnrevealedList({ user, onOpen }: { user: `0x${string}`; onOpen: (c: UnrevealedCommit) => void }) {
+  const { data, isError } = useUnrevealedCommits(user);
+  if (isError || !data || data.length === 0) return null;
+  return (
+    <Panel className="flex flex-col gap-4 p-5 sm:p-6 lg:col-span-2">
+      <div>
+        <h2 className="font-display text-xl font-bold">Your unrevealed summons</h2>
+        <p className="mt-1 text-xs text-mist-faint">
+          Anyone can reveal a summon once its target block has passed; the outcome is already fixed. After 256 blocks the
+          hash is gone and every Shade in it becomes Common.
+        </p>
+      </div>
+      <ul className="flex flex-col divide-y divide-night-line/70">
+        {data.map((c) => (
+          <UnrevealedRow key={c.id.toString()} commit={c} onOpen={onOpen} />
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
+function UnrevealedRow({ commit, onOpen }: { commit: UnrevealedCommit; onOpen: (c: UnrevealedCommit) => void }) {
+  const { urn } = useAddresses();
+  const wallet = useWalletState();
+  const tx = useContractTx();
+  const label =
+    commit.status === "waiting"
+      ? `Waiting for block ${commit.target.toString()}`
+      : commit.status === "expired"
+        ? "Expired: reveals as Common"
+        : "Ready to reveal";
+  return (
+    <li className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="text-sm">
+        <span className="font-display font-semibold">Summon #{commit.id.toString()}</span>
+        <span className="text-mist-muted">
+          {" "}
+          · {commit.count} Shade{commit.count > 1 ? "s" : ""} · up to {tierInfo(commit.maxTier).name}
+        </span>
+        <span className={`block text-xs ${commit.status === "expired" ? "text-obol-light" : "text-mist-faint"}`}>{label}</span>
+      </div>
+      <div className="flex flex-col items-stretch gap-1 sm:items-end">
+        <button
+          type="button"
+          className="btn-ghost"
+          disabled={commit.status === "waiting" || tx.busy || !wallet.rightChain}
+          onClick={async () => {
+            const r = await tx.run({ address: urn, abi: summoningUrnAbi, functionName: "reveal", args: [commit.id] });
+            if (r) onOpen(commit); // the summon view picks up the Revealed event and shows the result
+          }}
+        >
+          {txLabel(tx.status) ?? "Reveal"}
+        </button>
+        {tx.error && <span className="text-xs text-red-200">{tx.error}</span>}
+      </div>
+    </li>
   );
 }
 
@@ -338,6 +540,9 @@ function PendingPanel({ commit, onRevealed }: { commit: PendingCommit; onReveale
         <h2 className="mt-2 text-2xl font-bold sm:text-3xl">
           Summoning {commit.count} Shade{commit.count > 1 ? "s" : ""}
         </h2>
+        <p className="mt-2 text-sm text-mist-muted">
+          Tier cap locked at commit: up to <span style={{ color: tierInfo(commit.maxTier).color }}>{tierInfo(commit.maxTier).name}</span>.
+        </p>
         <p className="mt-2 text-sm text-mist-muted">
           Your tiers come from the hash of block {commit.target.toString()}. Nobody can change them now, including
           whoever sends the reveal.

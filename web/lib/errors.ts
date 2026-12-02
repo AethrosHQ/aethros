@@ -21,6 +21,8 @@ const FRIENDLY: Record<string, string> = {
   UnknownCommit: "Unknown summon.",
   NotTokenOwner: "You do not own this Shade.",
   EscrowExceeded: "The reveal could not be paid from escrow.",
+  MaxTierBelowMinimum:
+    "Another summon landed first and the best tier the Reserve can cover dropped. Check the new odds and try again.",
 };
 
 /** Name of the custom error a contract call reverted with, if viem could decode it. */

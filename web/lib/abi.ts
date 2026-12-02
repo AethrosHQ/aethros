@@ -505,6 +505,11 @@ export const shadeNftAbi = [
   },
   {
     "type": "error",
+    "name": "RenounceDisabled",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "TransferFailed",
     "inputs": []
   },
@@ -817,6 +822,11 @@ export const harvestPoolAbi = [
   },
   {
     "type": "error",
+    "name": "RenounceDisabled",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "TooSoon",
     "inputs": []
   },
@@ -847,6 +857,11 @@ export const summoningUrnAbi = [
     "inputs": [
       {
         "name": "count",
+        "type": "uint8",
+        "internalType": "uint8"
+      },
+      {
+        "name": "minMaxTier",
         "type": "uint8",
         "internalType": "uint8"
       }
@@ -1180,6 +1195,22 @@ export const summoningUrnAbi = [
   },
   {
     "type": "error",
+    "name": "MaxTierBelowMinimum",
+    "inputs": [
+      {
+        "name": "maxTier",
+        "type": "uint8",
+        "internalType": "uint8"
+      },
+      {
+        "name": "minMaxTier",
+        "type": "uint8",
+        "internalType": "uint8"
+      }
+    ]
+  },
+  {
+    "type": "error",
     "name": "OwnableInvalidOwner",
     "inputs": [
       {
@@ -1203,6 +1234,11 @@ export const summoningUrnAbi = [
   {
     "type": "error",
     "name": "ReentrancyGuardReentrantCall",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "RenounceDisabled",
     "inputs": []
   },
   {

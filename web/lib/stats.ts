@@ -1,6 +1,8 @@
 // Collection-wide statistics, read server-side and cached so pages do not hammer the RPC.
+// The same supply-wide ownerOf sweep also answers "which Shades does this address hold".
 import { harvestPoolAbi, shadeNftAbi, summoningUrnAbi } from "./abi";
 import { tryDeployment } from "./contracts";
+import { revertName } from "./errors";
 import { publicClient } from "./shade";
 
 const multicall3Abi = [
@@ -45,13 +47,38 @@ export type Stats =
       leaderboard: LeaderEntry[];
     };
 
-async function load(): Promise<Stats> {
+/** Shades held per owner (lowercase address), from the same sweep, plus the block it started at. */
+export type Holdings = { block: bigint; byOwner: Map<string, bigint[]> };
+
+type Snapshot = { stats: Stats; holdings: Holdings | null };
+
+type MulticallSlot = { status: "success"; result: unknown; error?: undefined } | { status: "failure"; error: unknown; result?: undefined };
+
+/**
+ * One ownerOf result from the sweep. Only a revert with ERC721NonexistentToken means the Shade was
+ * burned by Ascend; any other failure (RPC trouble, a call that ran out of gas inside the
+ * multicall) throws, so the whole sweep fails and nothing wrong is cached.
+ */
+export function ownerSlot(r: MulticallSlot): { kind: "live"; owner: string } | { kind: "burned" } {
+  if (r.status === "success") return { kind: "live", owner: r.result as string };
+  if (revertName(r.error) === "ERC721NonexistentToken") return { kind: "burned" };
+  throw r.error instanceof Error ? r.error : new Error("ownerOf failed");
+}
+
+function must<T>(r: MulticallSlot, what: string): T {
+  if (r.status === "success") return r.result as T;
+  throw r.error instanceof Error ? r.error : new Error(`${what} failed`);
+}
+
+async function load(): Promise<Snapshot> {
   const d = tryDeployment();
-  if (!d) return { launched: false };
+  if (!d) return { stats: { launched: false }, holdings: null };
   const urn = { address: d.urn, abi: summoningUrnAbi } as const;
   const nft = { address: d.nft, abi: shadeNftAbi } as const;
   const pool = { address: d.pool, abi: harvestPoolAbi } as const;
 
+  // Taken before any read, so a client can scan Transfer logs from here to catch anything newer.
+  const block = await publicClient.getBlockNumber();
   const [price, waveCap, reserved, maxPerTx, paused, closed, reserve, escrowed, freeReserve, totalMinted, undistributed, lastHarvest, harvestCount] =
     await publicClient.multicall({
       allowFailure: false,
@@ -87,15 +114,19 @@ async function load(): Promise<Stats> {
     : [];
 
   const live: Array<{ id: bigint; owner: string; account: `0x${string}`; tier: number; pending: bigint }> = [];
+  const byOwner = new Map<string, bigint[]>();
   ids.forEach((id, i) => {
-    const [owner, account, tier, pending] = perShade.slice(i * 4, i * 4 + 4);
-    if (owner.status !== "success" || account.status !== "success") return; // burned by Ascend
+    const [owner, account, tier, pending] = perShade.slice(i * 4, i * 4 + 4) as MulticallSlot[];
+    const o = ownerSlot(owner);
+    if (o.kind === "burned") return; // burned by Ascend
+    const key = o.owner.toLowerCase();
+    byOwner.set(key, [...(byOwner.get(key) ?? []), id]);
     live.push({
       id,
-      owner: owner.result as string,
-      account: account.result as `0x${string}`,
-      tier: tier.status === "success" ? Number(tier.result) : 0,
-      pending: pending.status === "success" ? (pending.result as bigint) : 0n,
+      owner: o.owner,
+      account: must<`0x${string}`>(account, "accountOf"),
+      tier: Number(must<number>(tier, "tierOf")),
+      pending: must<bigint>(pending, "pending"),
     });
   });
 
@@ -123,7 +154,7 @@ async function load(): Promise<Stats> {
     .slice(0, LEADERBOARD_SIZE)
     .map((s) => ({ id: s.id.toString(), tier: s.tier, owner: s.owner, value: s.value.toString() }));
 
-  return {
+  const stats: Stats = {
     launched: true,
     updatedAt: Date.now(),
     price: price.toString(),
@@ -145,12 +176,13 @@ async function load(): Promise<Stats> {
     harvestCount: harvestCount.toString(),
     leaderboard,
   };
+  return { stats, holdings: { block, byOwner } };
 }
 
-let memo: { at: number; value: Promise<Stats> } | undefined;
+let memo: { at: number; value: Promise<Snapshot> } | undefined;
 
 /** Cached for TTL_MS per server instance; a failed read is not cached. */
-export function readStats(): Promise<Stats> {
+function readSnapshot(): Promise<Snapshot> {
   const now = Date.now();
   if (memo && now - memo.at < TTL_MS) return memo.value;
   const value = load();
@@ -159,4 +191,25 @@ export function readStats(): Promise<Stats> {
     if (memo?.value === value) memo = undefined;
   });
   return value;
+}
+
+export async function readStats(): Promise<Stats> {
+  return (await readSnapshot()).stats;
+}
+
+export type Owned =
+  | { launched: false }
+  | { launched: true; updatedAt: number; block: string; ids: string[] };
+
+/** Shade ids held by `owner` according to the cached sweep (same TTL as the stats). */
+export async function readOwned(owner: string): Promise<Owned> {
+  const snap = await readSnapshot();
+  if (!snap.stats.launched || !snap.holdings) return { launched: false };
+  const ids = snap.holdings.byOwner.get(owner.toLowerCase()) ?? [];
+  return {
+    launched: true,
+    updatedAt: snap.stats.updatedAt,
+    block: snap.holdings.block.toString(),
+    ids: ids.map((id) => id.toString()),
+  };
 }

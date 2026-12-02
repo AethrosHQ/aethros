@@ -1,3 +1,5 @@
+import { PHASE_PRODUCTION_BUILD } from "next/constants.js";
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
@@ -25,4 +27,21 @@ const nextConfig = {
     return config;
   },
 };
-export default nextConfig;
+
+/**
+ * A hosted or CI production build must never point at a local anvil fork: the app would talk to
+ * http://127.0.0.1:8545 and the dev wallet. Fail the build instead.
+ */
+export function assertNotAnvilInHostedBuild(env = process.env) {
+  const set = (v) => !!v && v !== "0" && v.toLowerCase() !== "false";
+  if (env.NEXT_PUBLIC_NETWORK === "anvil" && (set(env.VERCEL) || set(env.CI))) {
+    throw new Error(
+      'Refusing to build with NEXT_PUBLIC_NETWORK=anvil on a hosted/CI build (VERCEL or CI is set). Use "elysium".',
+    );
+  }
+}
+
+export default function config(phase) {
+  if (phase === PHASE_PRODUCTION_BUILD) assertNotAnvilInHostedBuild();
+  return nextConfig;
+}
