@@ -1,4 +1,4 @@
-import { createPublicClient, formatEther, http } from "viem";
+import { createPublicClient, http } from "viem";
 import { isContractRevert } from "./errors";
 import { activeChain } from "./chain";
 import { contracts } from "./contracts";
@@ -7,7 +7,8 @@ import { traitsFromSeed, type Traits } from "./traits";
 
 export const publicClient = createPublicClient({ chain: activeChain, transport: http() });
 
-export const TIER_NAMES = ["Common", "Rare", "Epic", "Legendary", "Mythic"] as const;
+export { TIER_NAMES } from "./tiers";
+import { TIER_NAMES } from "./tiers";
 
 export type ShadeData = {
   id: bigint;
@@ -27,12 +28,7 @@ export function parseId(raw: string): bigint | null {
   return BigInt(raw);
 }
 
-/** HYPE amount with at most 4 decimals, trailing zeros trimmed. Rounds down. */
-export function formatHype(wei: bigint): string {
-  const [int, frac = ""] = formatEther(wei).split(".");
-  const f = frac.slice(0, 4).replace(/0+$/, "");
-  return f ? `${int}.${f}` : int;
-}
+export { formatHype } from "./format";
 
 /** Reads a Shade from chain. Returns null when the token is unminted or burned. */
 export async function readShade(id: bigint): Promise<ShadeData | null> {
@@ -42,7 +38,7 @@ export async function readShade(id: bigint): Promise<ShadeData | null> {
     if (isContractRevert(err)) return null; // unminted or burned
     throw err; // RPC/transport failure: let the route answer 502
   }
-  // multicall3 availability on Elysium is not guaranteed, so plain parallel reads.
+  // A handful of reads for one Shade; plain parallel calls keep this path simple.
   const [tier, seed, account, pending, harvests] = await Promise.all([
     publicClient.readContract({ ...contracts.nft, functionName: "tierOf", args: [id] }),
     publicClient.readContract({ ...contracts.nft, functionName: "seedOf", args: [id] }),

@@ -1,0 +1,250 @@
+"use client";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Abi, ContractFunctionArgs, ContractFunctionName, TransactionReceipt } from "viem";
+import { useAccount, useBlock, useConfig, usePublicClient, useReadContracts } from "wagmi";
+import { simulateContract, waitForTransactionReceipt, writeContract } from "wagmi/actions";
+import { harvestPoolAbi, shadeNftAbi, summoningUrnAbi } from "./abi";
+import { activeChain } from "./chain";
+import { useAddresses } from "./deployment-context";
+import { friendlyError } from "./errors";
+import { receivedTokenIds, scanLogs, startBlockFromEnv } from "./logs";
+import type { UrnState } from "./summon";
+
+export const START_BLOCK = startBlockFromEnv(process.env.NEXT_PUBLIC_START_BLOCK);
+
+const multicall3Abi = [
+  {
+    type: "function",
+    name: "getEthBalance",
+    stateMutability: "view",
+    inputs: [{ name: "addr", type: "address" }],
+    outputs: [{ name: "balance", type: "uint256" }],
+  },
+] as const;
+
+/** Local clock, ticking every `ms`. Null until mounted so server and client markup agree. */
+export function useNow(ms = 1000): number | null {
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(t);
+  }, [ms]);
+  return now;
+}
+
+/** Chain time in seconds, extrapolated locally between block polls (anvil warps move it). */
+export function useChainNow(): number | null {
+  const { data: block } = useBlock({ query: { refetchInterval: 10_000 } });
+  const offset = useRef<number | null>(null);
+  useEffect(() => {
+    if (block) offset.current = Number(block.timestamp) - Date.now() / 1000;
+  }, [block]);
+  const now = useNow(1000);
+  if (now === null || !block) return null;
+  const off = offset.current ?? Number(block.timestamp) - now / 1000;
+  return Math.floor(now / 1000 + off);
+}
+
+/** True when a wallet is connected on the active chain. */
+export function useWalletState() {
+  const { address, isConnected, chainId } = useAccount();
+  return { address, connected: isConnected, rightChain: isConnected && chainId === activeChain.id };
+}
+
+export function useUrnState() {
+  const { urn } = useAddresses();
+  const c = { address: urn, abi: summoningUrnAbi } as const;
+  const q = useReadContracts({
+    allowFailure: false,
+    contracts: [
+      { ...c, functionName: "price" },
+      { ...c, functionName: "waveCap" },
+      { ...c, functionName: "reserved" },
+      { ...c, functionName: "maxPerTx" },
+      { ...c, functionName: "paused" },
+      { ...c, functionName: "closed" },
+      { ...c, functionName: "reserve" },
+      { ...c, functionName: "escrowed" },
+      { ...c, functionName: "freeReserve" },
+    ],
+    query: { refetchInterval: 8_000 },
+  });
+  const d = q.data;
+  const state: (UrnState & { reserve: bigint; escrowed: bigint; freeReserve: bigint }) | undefined = d && {
+    price: d[0],
+    waveCap: Number(d[1]),
+    reserved: d[2],
+    maxPerTx: Number(d[3]),
+    paused: d[4],
+    closed: d[5],
+    reserve: d[6],
+    escrowed: d[7],
+    freeReserve: d[8],
+  };
+  return { ...q, state };
+}
+
+export function usePoolState() {
+  const { pool } = useAddresses();
+  const c = { address: pool, abi: harvestPoolAbi } as const;
+  const q = useReadContracts({
+    allowFailure: false,
+    contracts: [
+      { ...c, functionName: "lastHarvest" },
+      { ...c, functionName: "undistributed" },
+      { ...c, functionName: "totalWeight" },
+      { ...c, functionName: "harvestCount" },
+      { ...c, functionName: "paused" },
+    ],
+    query: { refetchInterval: 10_000 },
+  });
+  const d = q.data;
+  return {
+    ...q,
+    state: d && { lastHarvest: d[0], undistributed: d[1], totalWeight: d[2], harvestCount: d[3], paused: d[4] },
+  };
+}
+
+export type OwnedShade = {
+  id: bigint;
+  tier: number;
+  account: `0x${string}`;
+  balance: bigint;
+  pending: bigint;
+  value: bigint;
+  harvests: number;
+};
+
+/**
+ * Shades currently held by `owner`: Transfer logs with `to = owner` give candidates, a multicall
+ * of ownerOf confirms which are still held, then values are read in one more batch.
+ */
+export function useOwnedShades(owner: `0x${string}` | undefined) {
+  const { nft, pool } = useAddresses();
+  const client = usePublicClient();
+  return useQuery({
+    queryKey: ["owned-shades", nft, owner],
+    enabled: !!owner && !!client,
+    refetchInterval: 15_000,
+    queryFn: async (): Promise<OwnedShade[]> => {
+      if (!owner || !client) return [];
+      const latest = await client.getBlockNumber();
+      const transferEvent = shadeNftAbi.find((x) => x.type === "event" && x.name === "Transfer")!;
+      const logs = await scanLogs(
+        (fromBlock, toBlock) =>
+          client.getLogs({ address: nft, event: transferEvent, args: { to: owner }, fromBlock, toBlock, strict: true }),
+        START_BLOCK,
+        latest,
+      );
+      const candidates = receivedTokenIds(logs);
+      if (candidates.length === 0) return [];
+
+      const owners = await client.multicall({
+        allowFailure: true,
+        contracts: candidates.map((id) => ({ address: nft, abi: shadeNftAbi, functionName: "ownerOf", args: [id] }) as const),
+      });
+      const held = candidates.filter(
+        (_, i) => owners[i].status === "success" && (owners[i].result as string).toLowerCase() === owner.toLowerCase(),
+      );
+      if (held.length === 0) return [];
+
+      const reads = await client.multicall({
+        allowFailure: false,
+        contracts: held.flatMap((id) => [
+          { address: nft, abi: shadeNftAbi, functionName: "tierOf", args: [id] } as const,
+          { address: nft, abi: shadeNftAbi, functionName: "accountOf", args: [id] } as const,
+          { address: pool, abi: harvestPoolAbi, functionName: "pending", args: [id] } as const,
+          { address: pool, abi: harvestPoolAbi, functionName: "harvestsSince", args: [id] } as const,
+        ]),
+      });
+      const accounts = held.map((_, i) => reads[i * 4 + 1] as `0x${string}`);
+      const balances = await client.multicall({
+        allowFailure: false,
+        contracts: accounts.map(
+          (a) =>
+            ({ address: activeChain.contracts.multicall3.address, abi: multicall3Abi, functionName: "getEthBalance", args: [a] }) as const,
+        ),
+      });
+      return held
+        .map((id, i) => {
+          const balance = balances[i] as bigint;
+          const pending = reads[i * 4 + 2] as bigint;
+          return {
+            id,
+            tier: Number(reads[i * 4]),
+            account: accounts[i],
+            balance,
+            pending,
+            value: balance + pending,
+            harvests: Number(reads[i * 4 + 3]),
+          };
+        })
+        .sort((a, b) => (a.id < b.id ? 1 : -1));
+    },
+  });
+}
+
+export type TxStatus = "idle" | "simulating" | "signing" | "confirming" | "success" | "error";
+
+type WriteParams<abi extends Abi, fn extends ContractFunctionName<abi, "nonpayable" | "payable">> = {
+  address: `0x${string}`;
+  abi: abi;
+  functionName: fn;
+  args?: ContractFunctionArgs<abi, "nonpayable" | "payable", fn>;
+  value?: bigint;
+};
+
+/**
+ * Simulate, send and confirm one contract write. Simulation runs first so reverts surface as
+ * friendly messages (TooSoon, NothingToHarvest, ...) before the wallet prompts.
+ */
+export function useContractTx() {
+  const config = useConfig();
+  const queryClient = useQueryClient();
+  const { address } = useAccount();
+  const [status, setStatus] = useState<TxStatus>("idle");
+  const [error, setError] = useState<string | null>(null);
+  const [hash, setHash] = useState<`0x${string}` | null>(null);
+
+  const run = useCallback(
+    async <abi extends Abi, fn extends ContractFunctionName<abi, "nonpayable" | "payable">>(
+      params: WriteParams<abi, fn>,
+    ): Promise<TransactionReceipt | null> => {
+      setError(null);
+      setHash(null);
+      try {
+        setStatus("simulating");
+        // The generic wagmi action types are too deep for this wrapper; params are checked above.
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const sim = await simulateContract(config, { ...(params as any), account: address, chainId: activeChain.id });
+        setStatus("signing");
+        const h = await writeContract(config, sim.request);
+        setHash(h);
+        setStatus("confirming");
+        const receipt = await waitForTransactionReceipt(config, { hash: h, chainId: activeChain.id });
+        if (receipt.status !== "success") throw new Error("The transaction reverted.");
+        setStatus("success");
+        await queryClient.invalidateQueries();
+        return receipt;
+      } catch (e) {
+        setError(friendlyError(e));
+        setStatus("error");
+        return null;
+      }
+    },
+    [config, address, queryClient],
+  );
+
+  const reset = useCallback(() => {
+    setStatus("idle");
+    setError(null);
+    setHash(null);
+  }, []);
+
+  return { run, status, error, hash, reset, busy: status === "simulating" || status === "signing" || status === "confirming" };
+}
+
+export const txLabel = (s: TxStatus): string | null =>
+  s === "simulating" ? "Checking…" : s === "signing" ? "Confirm in wallet…" : s === "confirming" ? "Confirming…" : null;

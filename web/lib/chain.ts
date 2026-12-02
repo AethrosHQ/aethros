@@ -6,6 +6,8 @@ export const elysium = defineChain({
   nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 },
   rpcUrls: { default: { http: ["https://rpc.elysium.kinetiq.xyz"] } },
   blockExplorers: { default: { name: "Elysium Explorer", url: "https://elysium.kinetiq.xyz/explorer" } },
+  // Verified deployed on Elysium; a local fork inherits it.
+  contracts: { multicall3: { address: "0xcA11bde05977b3631167028862bE2a173976CA11" } },
 });
 
 export const anvilElysium = defineChain({

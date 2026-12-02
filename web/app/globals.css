@@ -2,5 +2,229 @@
 @tailwind components;
 @tailwind utilities;
 
-:root { color-scheme: dark; }
-body { background: #07070f; color: #f1ead8; }
+:root {
+  color-scheme: dark;
+  --abyss: #04060d;
+  --night: #0a0f22;
+  --ghost: #5eead4;
+  --obol: #d9a23a;
+  --obol-light: #f6d36b;
+  --aether: #d9fbff;
+  --aether-glow: #7fefff;
+  --step: 6px; /* pixel-corner step */
+}
+
+@layer base {
+  html {
+    background: var(--abyss);
+  }
+  html,
+  body {
+    /* decorative glows and rays may bleed past the edge; never scroll sideways */
+    overflow-x: clip;
+  }
+  body {
+    @apply min-h-screen bg-abyss font-sans text-mist antialiased;
+    background-image:
+      radial-gradient(1200px 600px at 50% -200px, rgba(127, 239, 255, 0.10), transparent 70%),
+      radial-gradient(800px 500px at 100% 10%, rgba(94, 234, 212, 0.06), transparent 70%),
+      radial-gradient(900px 600px at 0% 60%, rgba(217, 162, 58, 0.05), transparent 70%);
+    background-attachment: fixed;
+  }
+  h1, h2, h3 {
+    @apply font-display tracking-wide text-mist;
+  }
+  ::selection {
+    background: rgba(94, 234, 212, 0.35);
+  }
+  :focus-visible {
+    outline: 2px solid var(--aether-glow);
+    outline-offset: 3px;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer components {
+  /* Stepped "pixel" corners shared by panels and buttons. */
+  .px-corners {
+    clip-path: polygon(
+      0 var(--step), var(--step) var(--step), var(--step) 0,
+      calc(100% - var(--step)) 0, calc(100% - var(--step)) var(--step), 100% var(--step),
+      100% calc(100% - var(--step)), calc(100% - var(--step)) calc(100% - var(--step)), calc(100% - var(--step)) 100%,
+      var(--step) 100%, var(--step) calc(100% - var(--step)), 0 calc(100% - var(--step))
+    );
+  }
+  .panel {
+    @apply relative min-w-0 px-corners;
+    background:
+      linear-gradient(180deg, rgba(24, 34, 74, 0.55), rgba(10, 15, 34, 0.85)),
+      var(--night);
+    box-shadow: inset 0 0 0 1px rgba(94, 234, 212, 0.10);
+  }
+  .panel-edge {
+    /* hairline frame drawn inside the stepped clip */
+    @apply pointer-events-none absolute inset-[3px] px-corners;
+    --step: 4px;
+    background: linear-gradient(180deg, rgba(127, 239, 255, 0.18), rgba(94, 234, 212, 0.04) 40%, rgba(217, 162, 58, 0.12));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    padding: 1px;
+  }
+  .label-pixel {
+    @apply font-pixel text-[10px] uppercase tracking-[0.18em] text-mist-muted;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 px-5 py-3 font-display text-sm font-bold uppercase tracking-[0.16em] transition px-corners;
+    --step: 4px;
+  }
+  .btn:disabled,
+  .btn[aria-disabled="true"] {
+    @apply cursor-not-allowed opacity-40;
+  }
+  .btn-obol {
+    @apply btn text-abyss;
+    background: linear-gradient(180deg, #fbe39a 0%, var(--obol-light) 30%, var(--obol) 75%, #b07a1e 100%);
+    box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.25), 0 0 24px rgba(246, 211, 107, 0.25);
+  }
+  .btn-obol:not(:disabled):hover {
+    filter: brightness(1.08);
+    box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.25), 0 0 36px rgba(246, 211, 107, 0.45);
+  }
+  .btn-ghost {
+    @apply btn text-ghost;
+    background: rgba(94, 234, 212, 0.08);
+    box-shadow: inset 0 0 0 1px rgba(94, 234, 212, 0.45);
+  }
+  .btn-ghost:not(:disabled):hover {
+    background: rgba(94, 234, 212, 0.16);
+  }
+  .btn-danger {
+    @apply btn text-abyss;
+    background: linear-gradient(180deg, #d9fbff, #7fefff 60%, #38bdf8);
+    box-shadow: 0 0 28px rgba(127, 239, 255, 0.35);
+  }
+  .pixelated {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+  .text-aether {
+    color: var(--aether);
+    text-shadow: 0 0 12px rgba(127, 239, 255, 0.7), 0 0 32px rgba(127, 239, 255, 0.35);
+  }
+  .text-gold {
+    background: linear-gradient(180deg, #fff1c1, var(--obol-light) 45%, var(--obol));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .meter {
+    @apply relative h-3 w-full overflow-hidden bg-night-950 px-corners;
+    --step: 3px;
+    box-shadow: inset 0 0 0 1px rgba(94, 234, 212, 0.2);
+  }
+  .meter > span {
+    @apply absolute inset-y-0 left-0 block;
+    background: repeating-linear-gradient(90deg, var(--ghost) 0 6px, #2dd4bf 6px 8px);
+    box-shadow: 0 0 12px rgba(94, 234, 212, 0.6);
+  }
+}
+
+/* ---------- Starfield of drifting aether motes ---------- */
+@keyframes mote-drift {
+  0% { transform: translateY(0); opacity: 0; }
+  15% { opacity: 0.9; }
+  100% { transform: translateY(-260px); opacity: 0; }
+}
+@keyframes aura-spin { to { transform: rotate(360deg); } }
+.motes {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.motes i {
+  position: absolute;
+  bottom: -10px;
+  width: 3px;
+  height: 3px;
+  background: var(--aether);
+  box-shadow: 0 0 6px var(--aether-glow);
+  animation: mote-drift 7s linear infinite;
+  opacity: 0;
+}
+
+/* ---------- Tier auras ---------- */
+.aura {
+  position: relative;
+  isolation: isolate;
+}
+.aura::before {
+  content: "";
+  position: absolute;
+  inset: -14%;
+  z-index: -1;
+  border-radius: 50%;
+  filter: blur(28px);
+  opacity: 0.55;
+}
+.aura-0::before { background: radial-gradient(circle, rgba(169, 182, 200, 0.35), transparent 65%); }
+.aura-1::before { background: radial-gradient(circle, rgba(94, 234, 212, 0.55), transparent 65%); }
+.aura-2::before { background: radial-gradient(circle, rgba(167, 139, 250, 0.6), transparent 65%); }
+.aura-3::before { background: radial-gradient(circle, rgba(246, 211, 107, 0.7), transparent 65%); opacity: 0.75; }
+.aura-4::before { background: radial-gradient(circle, rgba(217, 251, 255, 0.95), rgba(127, 239, 255, 0.5) 40%, transparent 70%); opacity: 0.9; }
+
+/* Rotating rays for Legendary and Mythic */
+.rays {
+  position: absolute;
+  inset: -30%;
+  z-index: -2;
+  pointer-events: none;
+  border-radius: 50%;
+  animation: aura-spin 18s linear infinite;
+  -webkit-mask: radial-gradient(circle, #000 20%, transparent 68%);
+  mask: radial-gradient(circle, #000 20%, transparent 68%);
+}
+.rays-3 { background: repeating-conic-gradient(from 0deg, rgba(246, 211, 107, 0.45) 0 6deg, transparent 6deg 24deg); }
+.rays-4 { background: repeating-conic-gradient(from 0deg, rgba(217, 251, 255, 0.6) 0 5deg, transparent 5deg 18deg); animation-duration: 10s; }
+.rays-2 { background: repeating-conic-gradient(from 0deg, rgba(167, 139, 250, 0.3) 0 4deg, transparent 4deg 30deg); animation-duration: 24s; }
+
+/* ---------- Urn reveal ---------- */
+@keyframes urn-shake {
+  0%, 100% { transform: translate(0, 0) rotate(0); }
+  20% { transform: translate(-3px, 0) rotate(-1.5deg); }
+  40% { transform: translate(3px, -1px) rotate(1.5deg); }
+  60% { transform: translate(-2px, 1px) rotate(-1deg); }
+  80% { transform: translate(2px, 0) rotate(1deg); }
+}
+@keyframes crack-draw { to { stroke-dashoffset: 0; } }
+@keyframes shard-left { to { transform: translate(-90px, 60px) rotate(-28deg); opacity: 0; } }
+@keyframes shard-right { to { transform: translate(90px, 60px) rotate(28deg); opacity: 0; } }
+@keyframes flash { 0% { opacity: 0; } 30% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes rise {
+  0% { transform: translateY(60px) scale(0.6); opacity: 0; filter: brightness(3) blur(4px); }
+  60% { opacity: 1; filter: brightness(1.6) blur(0); }
+  100% { transform: translateY(0) scale(1); opacity: 1; filter: brightness(1); }
+}
+@keyframes pillar { 0% { transform: scaleY(0); opacity: 0; } 30% { opacity: 1; } 100% { transform: scaleY(1); opacity: 0; } }
+@keyframes glow-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 0.9; } }
+
+.urn-shake { animation: urn-shake 0.18s linear infinite; }
+.urn-crack path { stroke-dasharray: 60; stroke-dashoffset: 60; animation: crack-draw 0.9s ease-out forwards; }
+.urn-shard-left { animation: shard-left 0.8s cubic-bezier(.3,.6,.4,1) forwards; }
+.urn-shard-right { animation: shard-right 0.8s cubic-bezier(.3,.6,.4,1) forwards; }
+.urn-flash { animation: flash 0.7s ease-out forwards; }
+.shade-rise { animation: rise 0.9s cubic-bezier(.2,.8,.2,1) both; }
+.shade-pillar { animation: pillar 1.4s ease-out both; transform-origin: bottom; }
+.aura-pulse::before { animation: glow-pulse 2.4s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+  .motes, .rays { display: none; }
+}

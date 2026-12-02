@@ -1,7 +1,7 @@
 import { network } from "./chain";
 import { shadeNftAbi, harvestPoolAbi, summoningUrnAbi } from "./abi";
 
-type Deployment = {
+export type Deployment = {
   registry: `0x${string}`;
   accountImpl: `0x${string}`;
   nft: `0x${string}`;
@@ -18,6 +18,15 @@ function load(): Deployment {
     throw new Error(
       `Missing web/lib/deployments/${network}.json. Deploy the contracts, then run "npm run sync" in web/.`,
     );
+  }
+}
+
+/** Deployment for the active network, or null when it has not been deployed yet. */
+export function tryDeployment(): Deployment | null {
+  try {
+    return deployment();
+  } catch {
+    return null;
   }
 }
 
