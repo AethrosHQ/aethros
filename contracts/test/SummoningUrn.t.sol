@@ -589,13 +589,53 @@ contract SummoningUrnTest is Test {
         vm.expectRevert(SummoningUrn.CloseNotAllowed.selector);
         urn.closeSale();
 
-        // The next wave opens; 30+ days with no commit makes the sale idle.
+        // The next wave opens: the idle timer restarts, so it is not closable right away.
         urn.setWaveCap(1000);
-        vm.warp(block.timestamp + 31 days);
+        vm.prank(bob);
+        vm.expectRevert(SummoningUrn.CloseNotAllowed.selector);
+        urn.closeSale();
+        vm.warp(block.timestamp + 30 days - 1);
+        vm.prank(bob);
+        vm.expectRevert(SummoningUrn.CloseNotAllowed.selector);
+        urn.closeSale();
+
+        // 30 days with no commit in the new wave make the sale idle.
+        vm.warp(block.timestamp + 1);
         vm.prank(bob);
         urn.closeSale();
         assertTrue(urn.closed());
         _assertBalanceInvariant();
+    }
+
+    function test_setWaveCapRefreshesIdleTimer() public {
+        _commit(alice, 1);
+        vm.warp(block.timestamp + 60 days);
+
+        // Idle for 60 days, the owner opens the next wave: the sale must not be closable at once.
+        urn.setWaveCap(1000);
+        assertEq(urn.lastCommitAt(), block.timestamp);
+        vm.prank(bob);
+        vm.expectRevert(SummoningUrn.CloseNotAllowed.selector);
+        urn.closeSale();
+
+        vm.warp(block.timestamp + 30 days - 1);
+        vm.prank(bob);
+        vm.expectRevert(SummoningUrn.CloseNotAllowed.selector);
+        urn.closeSale();
+
+        vm.warp(block.timestamp + 1);
+        vm.prank(bob);
+        urn.closeSale();
+        assertTrue(urn.closed());
+    }
+
+    function test_setWaveCapBeforeFirstCommitEnablesNoClose() public {
+        urn.setWaveCap(1000);
+        assertEq(urn.lastCommitAt(), 0);
+        vm.warp(block.timestamp + 365 days);
+        vm.prank(bob);
+        vm.expectRevert(SummoningUrn.CloseNotAllowed.selector);
+        urn.closeSale();
     }
 
     function test_fullWaveCloseAfter90Days() public {

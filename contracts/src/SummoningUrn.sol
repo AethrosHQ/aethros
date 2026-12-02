@@ -63,6 +63,8 @@ contract SummoningUrn is Ownable2Step, ExpiringPause, ReentrancyGuard {
 
     /// @notice Shades committed so far (revealed or not).
     uint256 public reserved;
+    /// @notice Start of the idle timers: the last commit, or the moment a new wave was opened
+    ///         after the first commit. 0 until the first commit.
     uint256 public lastCommitAt;
     bool public closed;
 
@@ -197,7 +199,8 @@ contract SummoningUrn is Ownable2Step, ExpiringPause, ReentrancyGuard {
     ///         - once the current wave still has room but nobody has committed for 30 days (idle);
     ///         - once the current wave is full and nobody has committed for 90 days, so a sale whose
     ///           next wave is never opened (for example because the owner is gone) still ends.
-    ///         Nothing can close the sale before the first commit.
+    ///         Opening a new wave (`setWaveCap`) restarts both timers. Nothing can close the sale before
+    ///         the first commit.
     ///         Escrow stays so pending commits can still be revealed.
     function closeSale() external nonReentrant {
         if (closed) revert AlreadyClosed();
@@ -241,6 +244,9 @@ contract SummoningUrn is Ownable2Step, ExpiringPause, ReentrancyGuard {
     function setWaveCap(uint16 cap) external onlyOwner {
         if (cap <= waveCap || cap > MAX_SUPPLY) revert InvalidWaveCap();
         waveCap = cap;
+        // A new wave restarts the idle timers, so it cannot be closed the moment it opens. Before the
+        // first commit the timer stays 0, which keeps every close path shut.
+        if (lastCommitAt != 0) lastCommitAt = block.timestamp;
     }
 
     /// @notice Pauses `commit` for at most 7 days (see ExpiringPause). Reveals are never paused.
