@@ -6,12 +6,28 @@ import { useAccount, useBlock, useConfig, usePublicClient, useReadContracts } fr
 import { simulateContract, waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { harvestPoolAbi, shadeNftAbi, summoningUrnAbi } from "./abi";
 import { activeChain } from "./chain";
-import { useAddresses } from "./deployment-context";
+import { useAddresses, useDeployment } from "./deployment-context";
 import { friendlyError } from "./errors";
-import { receivedTokenIds, scanLogs, startBlockFromEnv } from "./logs";
+import { advanceCursor, resolveStartBlock, uniqueIds, type LogCursor } from "./logs";
 import type { UrnState } from "./summon";
 
-export const START_BLOCK = startBlockFromEnv(process.env.NEXT_PUBLIC_START_BLOCK);
+/** First block for log scans: NEXT_PUBLIC_START_BLOCK, else the recorded deploy block, else 0. */
+export function useStartBlock(): bigint {
+  const d = useDeployment();
+  return resolveStartBlock(process.env.NEXT_PUBLIC_START_BLOCK, d?.deployBlock);
+}
+
+/**
+ * Log cursors kept for the life of the page, keyed by chain + contract + filter, so each poll
+ * only fetches blocks it has not seen. A new account or chain gets a new key, i.e. a fresh scan.
+ */
+const cursors = new Map<string, LogCursor<unknown>>();
+export function getCursor<T>(key: string): LogCursor<T> | undefined {
+  return cursors.get(key) as LogCursor<T> | undefined;
+}
+export function setCursor<T>(key: string, c: LogCursor<T>) {
+  cursors.set(key, c as LogCursor<unknown>);
+}
 
 const multicall3Abi = [
   {
@@ -124,21 +140,23 @@ export type OwnedShade = {
 export function useOwnedShades(owner: `0x${string}` | undefined) {
   const { nft, pool } = useAddresses();
   const client = usePublicClient();
+  const start = useStartBlock();
   return useQuery({
-    queryKey: ["owned-shades", nft, owner],
+    queryKey: ["owned-shades", nft, owner, start.toString()],
     enabled: !!owner && !!client,
     refetchInterval: 15_000,
     queryFn: async (): Promise<OwnedShade[]> => {
       if (!owner || !client) return [];
       const latest = await client.getBlockNumber();
       const transferEvent = shadeNftAbi.find((x) => x.type === "event" && x.name === "Transfer")!;
-      const logs = await scanLogs(
-        (fromBlock, toBlock) =>
-          client.getLogs({ address: nft, event: transferEvent, args: { to: owner }, fromBlock, toBlock, strict: true }),
-        START_BLOCK,
-        latest,
-      );
-      const candidates = receivedTokenIds(logs);
+      // Received token ids only grow, so the scan resumes where the last poll stopped.
+      const key = `transfers-to:${client.chain.id}:${nft.toLowerCase()}:${owner.toLowerCase()}:${start}`;
+      const cursor = await advanceCursor(getCursor<bigint>(key), start, latest, async (fromBlock, toBlock) => {
+        const logs = await client.getLogs({ address: nft, event: transferEvent, args: { to: owner }, fromBlock, toBlock, strict: true });
+        return logs.map((l) => l.args.tokenId);
+      });
+      setCursor(key, cursor);
+      const candidates = uniqueIds(cursor.items);
       if (candidates.length === 0) return [];
 
       const owners = await client.multicall({

@@ -6,12 +6,12 @@ import { createConnector } from "wagmi";
 import { mock } from "wagmi/connectors";
 
 /**
- * Anvil default account #8 (unlocked on every anvil node). Most other well-known anvil accounts
- * carry EIP-7702 delegations to sweeper contracts on Elysium, which a fork inherits: any HYPE they
- * receive (harvest bounty, Ascend payout) is swept away. If you switch accounts, clear that first
- * with `cast rpc anvil_setCode <address> 0x`.
+ * Anvil default account #0 (unlocked on every anvil node; also the local deployer). On an Elysium
+ * fork most other well-known anvil accounts carry EIP-7702 delegations to sweeper contracts (any
+ * HYPE they receive is swept away) or start unfunded. To use another one, clear and fund it first:
+ * `cast rpc anvil_setCode <address> 0x` and `cast rpc anvil_setBalance <address> <wei>`.
  */
-export const DEV_ACCOUNT = "0x36615Cf349d7F6344891B1e7CA7C72883F5dc049" as const;
+export const DEV_ACCOUNT = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266" as const;
 
 export const devWallet = (): Wallet => ({
   id: "anvil-dev",

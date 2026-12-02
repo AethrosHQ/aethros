@@ -1,10 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { ContractFunctionExecutionError, ContractFunctionRevertedError, encodeErrorResult, parseEther } from "viem";
+import { ContractFunctionExecutionError, ContractFunctionRevertedError, encodeErrorResult, HttpRequestError, parseEther } from "viem";
 import { harvestPoolAbi } from "../lib/abi";
 import { friendlyError, revertName } from "../lib/errors";
 import { formatCountdown, formatHype, percent, shortAddress } from "../lib/format";
 import { bountyPreview, harvestTiming } from "../lib/harvest";
-import { halveChunk, isRangeLimitError, receivedTokenIds, scanLogs, startBlockFromEnv } from "../lib/logs";
+import {
+  advanceCursor,
+  advanceRecent,
+  halveChunk,
+  isRangeLimitError,
+  isRateLimitError,
+  resolveStartBlock,
+  scanLogs,
+  scanLogsBackward,
+  uniqueIds,
+} from "../lib/logs";
 import { clampCount, revealPhase, settleTargets, summonBlock, type UrnState } from "../lib/summon";
 import { ascendPayout, tierAvailability, tierValue, TIERS } from "../lib/tiers";
 
@@ -82,9 +92,11 @@ describe("harvest", () => {
 });
 
 describe("log scanning", () => {
+  const noSleep = { sleep: async () => {} };
+
   it("chunks an inclusive range", async () => {
     const calls: Array<[bigint, bigint]> = [];
-    const out = await scanLogs(async (a, b) => (calls.push([a, b]), [a]), 0n, 12_000n, 5000n);
+    const out = await scanLogs(async (a, b) => (calls.push([a, b]), [a]), 0n, 12_000n, { chunk: 5000n });
     expect(calls).toEqual([
       [0n, 4999n],
       [5000n, 9999n],
@@ -92,6 +104,7 @@ describe("log scanning", () => {
     ]);
     expect(out).toEqual([0n, 5000n, 10_000n]);
   });
+
   it("halves the chunk on range errors and keeps progress", async () => {
     const calls: Array<[bigint, bigint]> = [];
     await scanLogs(
@@ -102,27 +115,128 @@ describe("log scanning", () => {
       },
       100n,
       5000n,
-      5000n,
+      { chunk: 5000n },
     );
     expect(calls[0]).toEqual([100n, 5000n]);
     expect(calls[1]).toEqual([100n, 2599n]);
     expect(calls[2]).toEqual([100n, 1349n]);
     expect(calls.at(-1)![1]).toBe(5000n);
   });
-  it("rethrows other errors and stops at the floor", async () => {
-    await expect(scanLogs(async () => Promise.reject(new Error("fetch failed")), 0n, 10n)).rejects.toThrow("fetch failed");
-    await expect(scanLogs(async () => Promise.reject(new Error("range too large")), 0n, 1000n, 200n, 100n)).rejects.toThrow(
-      "range too large",
+
+  it("backs off on rate limits without shrinking the range", async () => {
+    const calls: Array<[bigint, bigint]> = [];
+    const sleeps: number[] = [];
+    let fails = 2;
+    const out = await scanLogs(
+      async (a, b) => {
+        calls.push([a, b]);
+        if (fails-- > 0) throw new HttpRequestError({ url: "http://rpc", status: 429, details: "Too Many Requests" });
+        return [a];
+      },
+      0n,
+      999n,
+      { chunk: 1000n, backoffMs: 100, sleep: async (ms) => void sleeps.push(ms) },
     );
-    expect(halveChunk(150n)).toBe(100n);
-    expect(isRangeLimitError(new Error("query returned more than 10000 results"))).toBe(true);
-    expect(isRangeLimitError(new Error("connection refused"))).toBe(false);
+    expect(out).toEqual([0n]);
+    expect(calls).toEqual([
+      [0n, 999n],
+      [0n, 999n],
+      [0n, 999n],
+    ]);
+    expect(sleeps).toEqual([100, 200]);
   });
-  it("start block and received ids", () => {
-    expect(startBlockFromEnv(undefined)).toBe(0n);
-    expect(startBlockFromEnv("15698000")).toBe(15_698_000n);
-    expect(startBlockFromEnv("abc")).toBe(0n);
-    expect(receivedTokenIds([{ args: { tokenId: 3n } }, { args: { tokenId: 1n } }, { args: { tokenId: 3n } }])).toEqual([3n, 1n]);
+
+  it("gives up after the rate-limit retries", async () => {
+    await expect(
+      scanLogs(async () => Promise.reject(new Error("rate limit exceeded")), 0n, 10n, { retries: 2, ...noSleep }),
+    ).rejects.toThrow("rate limit");
+  });
+
+  it("rethrows other errors and stops at the floor", async () => {
+    await expect(scanLogs(async () => Promise.reject(new Error("fetch failed")), 0n, 10n, noSleep)).rejects.toThrow("fetch failed");
+    await expect(
+      scanLogs(async () => Promise.reject(new Error("range too large")), 0n, 1000n, { chunk: 200n, floor: 100n, ...noSleep }),
+    ).rejects.toThrow("range too large");
+    expect(halveChunk(150n)).toBe(100n);
+  });
+
+  it("classifies range errors but never rate limits", () => {
+    expect(isRangeLimitError(new Error("query returned more than 10000 results"))).toBe(true);
+    expect(isRangeLimitError(new Error("eth_getLogs block range is too large, max 5000"))).toBe(true);
+    expect(isRangeLimitError(new Error("connection refused"))).toBe(false);
+    expect(isRangeLimitError(new Error("429 Too Many Requests"))).toBe(false);
+    expect(isRangeLimitError(new Error("rate limit exceeded"))).toBe(false);
+    expect(isRangeLimitError(new HttpRequestError({ url: "http://rpc", status: 429 }))).toBe(false);
+    expect(isRateLimitError(new HttpRequestError({ url: "http://rpc", status: 429 }))).toBe(true);
+    expect(isRateLimitError(new Error("Your app has exceeded its compute units per second capacity"))).toBe(true);
+    expect(isRateLimitError(new Error("block range too large"))).toBe(false);
+  });
+
+  it("resolves the start block: env, then deploy block, then 0", () => {
+    expect(resolveStartBlock(undefined, undefined)).toBe(0n);
+    expect(resolveStartBlock("", 15_698_669)).toBe(15_698_669n);
+    expect(resolveStartBlock("15698000", 15_698_669)).toBe(15_698_000n);
+    expect(resolveStartBlock("abc", undefined)).toBe(0n);
+    expect(uniqueIds([3n, 1n, 3n])).toEqual([3n, 1n]);
+  });
+
+  it("advances a cursor incrementally", async () => {
+    const calls: Array<[bigint, bigint]> = [];
+    const fetch = async (a: bigint, b: bigint) => (calls.push([a, b]), [`${a}-${b}`]);
+    let c = await advanceCursor(undefined, 100n, 10_099n, fetch, { chunk: 5000n });
+    expect(c.scannedTo).toBe(10_099n);
+    expect(calls).toEqual([
+      [100n, 5099n],
+      [5100n, 10_099n],
+    ]);
+    calls.length = 0;
+    c = await advanceCursor(c, 100n, 10_105n, fetch);
+    expect(calls).toEqual([[10_100n, 10_105n]]); // only the new blocks
+    expect(c.items).toEqual(["100-5099", "5100-10099", "10100-10105"]);
+    calls.length = 0;
+    expect(await advanceCursor(c, 100n, 10_105n, fetch)).toBe(c); // nothing new: no calls
+    expect(calls).toEqual([]);
+    // Start beyond the head (nothing deployed yet): empty cursor that begins at start next time.
+    const empty = await advanceCursor<string>(undefined, 500n, 400n, fetch);
+    expect(empty).toEqual({ scannedTo: 499n, items: [] });
+  });
+
+  it("keeps the old cursor when a scan fails", async () => {
+    const c = { scannedTo: 50n, items: ["a"] };
+    await expect(advanceCursor(c, 0n, 60n, async () => Promise.reject(new Error("fetch failed")), noSleep)).rejects.toThrow();
+    expect(c).toEqual({ scannedTo: 50n, items: ["a"] });
+  });
+
+  it("scans backward for the most recent logs, then forward", async () => {
+    // One log every 1000 blocks from 0 to 20000.
+    const logsIn = (a: bigint, b: bigint) => {
+      const out: bigint[] = [];
+      for (let x = ((a + 999n) / 1000n) * 1000n; x <= b; x += 1000n) out.push(x);
+      return out;
+    };
+    const calls: Array<[bigint, bigint]> = [];
+    const fetch = async (a: bigint, b: bigint) => (calls.push([a, b]), logsIn(a, b));
+    expect(await scanLogsBackward(fetch, 0n, 20_000n, 3, { chunk: 2000n })).toEqual([17_000n, 18_000n, 19_000n, 20_000n]);
+    expect(calls).toEqual([
+      [18_001n, 20_000n],
+      [16_001n, 18_000n],
+    ]);
+    calls.length = 0;
+    let c = await advanceRecent(undefined, 0n, 20_000n, 3, fetch, { chunk: 2000n });
+    expect(c.items).toEqual([18_000n, 19_000n, 20_000n]);
+    expect(calls).toEqual([
+      [18_001n, 20_000n],
+      [16_001n, 18_000n],
+    ]);
+    calls.length = 0;
+    c = await advanceRecent(c, 0n, 22_500n, 3, fetch, { chunk: 2000n });
+    expect(calls).toEqual([
+      [20_001n, 22_000n],
+      [22_001n, 22_500n],
+    ]);
+    expect(c.items).toEqual([20_000n, 21_000n, 22_000n]);
+    // Reaching the start block stops the backward walk even with fewer logs.
+    expect(await scanLogsBackward(fetch, 15_500n, 17_500n, 10, { chunk: 1000n })).toEqual([16_000n, 17_000n]);
   });
 });
 

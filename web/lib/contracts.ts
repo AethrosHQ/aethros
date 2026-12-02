@@ -8,6 +8,8 @@ export type Deployment = {
   pool: `0x${string}`;
   urn: `0x${string}`;
   chainId: number;
+  /** L2 block of the deploy, recorded by scripts/sync.mjs from the Deploy broadcast when known. */
+  deployBlock?: number;
 };
 
 function load(): Deployment {

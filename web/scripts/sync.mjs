@@ -1,6 +1,6 @@
 // Copies the contract ABIs, art manifest and deployments into web/lib so the
 // app builds without Foundry. Run locally (`npm run sync`) and commit the output.
-import { readFileSync, writeFileSync, readdirSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, readdirSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -48,8 +48,42 @@ writeFileSync(join(lib, "abi.ts"), out);
 
 writeFileSync(join(lib, "manifest.json"), JSON.stringify(JSON.parse(readFileSync(join(root, "art", "manifest.json"), "utf8")), null, 2) + "\n");
 
+// The block the contracts were deployed in, so log scans can start there instead of block 0.
+// Read from Foundry's Deploy broadcast receipts (L2 block numbers as reported by the RPC). The
+// chain id alone cannot tell an anvil fork from Elysium (both are 99901), so a broadcast only
+// counts if its CREATE receipts include this deployment's addresses. Newest run wins.
+function deployBlockFromBroadcast(dep) {
+  const dir = join(root, "contracts", "broadcast", "Deploy.s.sol", String(dep.chainId));
+  if (!existsSync(dir)) return undefined;
+  const wanted = new Set([dep.nft, dep.pool, dep.urn, dep.accountImpl].filter(Boolean).map((a) => a.toLowerCase()));
+  const runs = readdirSync(dir).filter((f) => /^run-\d+\.json$/.test(f)).sort().reverse();
+  for (const f of ["run-latest.json", ...runs]) {
+    if (!existsSync(join(dir, f))) continue;
+    let run;
+    try {
+      run = JSON.parse(readFileSync(join(dir, f), "utf8"));
+    } catch {
+      continue;
+    }
+    const blocks = (run.receipts ?? [])
+      .filter((r) => r.contractAddress && wanted.has(r.contractAddress.toLowerCase()))
+      .map((r) => Number(BigInt(r.blockNumber)));
+    if (blocks.length) return Math.min(...blocks);
+  }
+  return undefined;
+}
+
 mkdirSync(join(lib, "deployments"), { recursive: true });
 for (const f of readdirSync(join(root, "deployments")).filter((f) => f.endsWith(".json"))) {
-  writeFileSync(join(lib, "deployments", f), readFileSync(join(root, "deployments", f), "utf8"));
+  const dep = JSON.parse(readFileSync(join(root, "deployments", f), "utf8"));
+  // Keep a previously recorded block for the same deployment if the broadcast is gone.
+  const prevPath = join(lib, "deployments", f);
+  const prev = existsSync(prevPath) ? JSON.parse(readFileSync(prevPath, "utf8")) : null;
+  const deployBlock =
+    dep.deployBlock ??
+    deployBlockFromBroadcast(dep) ??
+    (prev && prev.nft?.toLowerCase() === dep.nft?.toLowerCase() ? prev.deployBlock : undefined);
+  const out = deployBlock === undefined ? dep : { ...dep, deployBlock };
+  writeFileSync(prevPath, JSON.stringify(out, null, 2) + "\n");
 }
 console.log("synced");

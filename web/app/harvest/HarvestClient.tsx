@@ -1,7 +1,6 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
-import { useSwitchChain } from "wagmi";
-import { usePublicClient } from "wagmi";
+import { usePublicClient, useSwitchChain } from "wagmi";
 import { Motes } from "@/components/Motes";
 import { Hype, Notice, Panel, Stat } from "@/components/ui";
 import { harvestPoolAbi } from "@/lib/abi";
@@ -9,8 +8,8 @@ import { activeChain } from "@/lib/chain";
 import { useAddresses } from "@/lib/deployment-context";
 import { formatCountdown, shortAddress } from "@/lib/format";
 import { bountyPreview, harvestTiming } from "@/lib/harvest";
-import { START_BLOCK, txLabel, useChainNow, useContractTx, usePoolState, useWalletState } from "@/lib/hooks";
-import { scanLogs } from "@/lib/logs";
+import { getCursor, setCursor, txLabel, useChainNow, useContractTx, usePoolState, useStartBlock, useWalletState } from "@/lib/hooks";
+import { advanceRecent } from "@/lib/logs";
 
 const RECENT = 8;
 
@@ -90,29 +89,34 @@ export function HarvestClient() {
   );
 }
 
+type HarvestRow = { key: string; time: number; amount: bigint; bounty: bigint; caller: `0x${string}` };
+
 function RecentHarvests({ pool }: { pool: `0x${string}` }) {
   const client = usePublicClient();
+  const start = useStartBlock();
   const { data, isLoading, isError } = useQuery({
-    queryKey: ["harvests", pool],
+    queryKey: ["harvests", pool, start.toString()],
     enabled: !!client,
     refetchInterval: 30_000,
     queryFn: async () => {
-      const latest = await client!.getBlockNumber();
+      const c = client!;
+      const latest = await c.getBlockNumber();
       const event = harvestPoolAbi.find((x) => x.type === "event" && x.name === "Harvested")!;
-      const logs = await scanLogs(
-        (fromBlock, toBlock) => client!.getLogs({ address: pool, event, fromBlock, toBlock, strict: true }),
-        START_BLOCK,
-        latest,
-      );
-      const recent = logs.slice(-RECENT).reverse();
-      const blocks = await Promise.all(recent.map((l) => client!.getBlock({ blockNumber: l.blockNumber })));
-      return recent.map((l, i) => ({
-        key: `${l.transactionHash}-${l.logIndex}`,
-        time: Number(blocks[i].timestamp),
-        amount: l.args.amount,
-        bounty: l.args.bounty,
-        caller: l.args.caller,
-      }));
+      // First load walks backward until it has RECENT events; later polls only read new blocks.
+      const key = `harvested:${c.chain.id}:${pool.toLowerCase()}:${start}`;
+      const cursor = await advanceRecent<HarvestRow>(getCursor(key), start, latest, RECENT, async (fromBlock, toBlock) => {
+        const logs = await c.getLogs({ address: pool, event, fromBlock, toBlock, strict: true });
+        const blocks = await Promise.all(logs.map((l) => c.getBlock({ blockNumber: l.blockNumber })));
+        return logs.map((l, i) => ({
+          key: `${l.transactionHash}-${l.logIndex}`,
+          time: Number(blocks[i].timestamp),
+          amount: l.args.amount,
+          bounty: l.args.bounty,
+          caller: l.args.caller,
+        }));
+      });
+      setCursor(key, cursor);
+      return [...cursor.items].reverse();
     },
   });
 

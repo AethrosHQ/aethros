@@ -13,6 +13,7 @@ import { activeChain } from "@/lib/chain";
 import { useAddresses } from "@/lib/deployment-context";
 import { percent } from "@/lib/format";
 import { txLabel, useContractTx, useNow, useUrnState, useWalletState } from "@/lib/hooks";
+import { advanceCursor, type LogCursor } from "@/lib/logs";
 import { clampCount, revealPhase, summonBlock, summonBlockMessage } from "@/lib/summon";
 import { multLabel, oddsLabel, tierAvailability, tierValue, TIERS } from "@/lib/tiers";
 
@@ -288,20 +289,25 @@ function PendingPanel({ commit, onRevealed }: { commit: PendingCommit; onReveale
     if (!data?.revealed || done.current || !client) return;
     done.current = true;
     (async () => {
-      const latest = await client.getBlockNumber();
+      // Chunked from the commit block (a reload may resume an old commit), resuming on retries.
+      let cursor: LogCursor<RevealedShade[]> | undefined;
       for (let attempt = 0; attempt < 5; attempt++) {
-        const logs = await client.getContractEvents({
-          address: urn,
-          abi: summoningUrnAbi,
-          eventName: "Revealed",
-          args: { id: commit.id },
-          fromBlock: commit.fromBlock,
-          toBlock: latest,
-          strict: true,
+        const latest = await client.getBlockNumber();
+        cursor = await advanceCursor(cursor, commit.fromBlock, latest, async (fromBlock, toBlock) => {
+          const logs = await client.getContractEvents({
+            address: urn,
+            abi: summoningUrnAbi,
+            eventName: "Revealed",
+            args: { id: commit.id },
+            fromBlock,
+            toBlock,
+            strict: true,
+          });
+          return logs.map((ev) => ev.args.tokenIds.map((id, i) => ({ id, tier: Number(ev.args.tiers[i]) })));
         });
-        const ev = logs[0];
-        if (ev) {
-          onRevealed(ev.args.tokenIds.map((id, i) => ({ id, tier: Number(ev.args.tiers[i]) })));
+        const shades = cursor.items[0];
+        if (shades) {
+          onRevealed(shades);
           return;
         }
         await new Promise((r) => setTimeout(r, 1500));
