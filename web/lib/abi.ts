@@ -817,6 +817,11 @@ export const harvestPoolAbi = [
   },
   {
     "type": "error",
+    "name": "PauseCooldown",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "ReentrancyGuardReentrantCall",
     "inputs": []
   },
@@ -1230,6 +1235,11 @@ export const summoningUrnAbi = [
         "internalType": "address"
       }
     ]
+  },
+  {
+    "type": "error",
+    "name": "PauseCooldown",
+    "inputs": []
   },
   {
     "type": "error",
