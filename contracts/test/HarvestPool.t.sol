@@ -4,6 +4,7 @@ pragma solidity ^0.8.24;
 import {Test} from "forge-std/Test.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {HarvestPool} from "../src/HarvestPool.sol";
+import {ExpiringPause} from "../src/utils/ExpiringPause.sol";
 import {ShadeNFT} from "../src/ShadeNFT.sol";
 import {ShadeAccount} from "../src/ShadeAccount.sol";
 import {ERC6551Registry} from "../src/ERC6551Registry.sol";
@@ -205,7 +206,49 @@ contract HarvestPoolTest is Test {
         _mint(bob, 1); // register still works
         pool.settle(_ids(id)); // settle still works
         pool.unpause();
+        assertEq(pool.pausedUntil(), 0);
         pool.harvest();
+    }
+
+    function test_pauseExpiresAfter7Days() public {
+        _mint(alice, 0);
+        _fund(1 ether);
+        uint256 t0 = block.timestamp;
+        pool.pause();
+        assertEq(pool.pausedUntil(), t0 + 7 days);
+
+        vm.expectRevert(ExpiringPause.EnforcedPause.selector);
+        pool.pause(); // cannot extend a running pause
+
+        vm.warp(t0 + 7 days - 1);
+        vm.expectRevert(ExpiringPause.EnforcedPause.selector);
+        pool.harvest();
+
+        vm.warp(t0 + 7 days);
+        assertFalse(pool.paused());
+        pool.harvest();
+        assertEq(pool.harvestCount(), 1);
+
+        // Re-pausing after expiry is allowed, again for at most 7 days.
+        pool.pause();
+        assertEq(pool.pausedUntil(), t0 + 14 days);
+    }
+
+    function test_pauseExpiresWithoutOwner() public {
+        _mint(alice, 0);
+        _fund(1 ether);
+        pool.pause();
+        pool.transferOwnership(address(0xDEAD));
+        vm.prank(address(0xDEAD));
+        pool.acceptOwnership();
+        vm.warp(block.timestamp + 7 days);
+        pool.harvest();
+        assertEq(pool.harvestCount(), 1);
+    }
+
+    function test_unpauseWhenNotPausedReverts() public {
+        vm.expectRevert(ExpiringPause.ExpectedPause.selector);
+        pool.unpause();
     }
 
     function test_receiveAcceptsHypeFromAnyone() public {
@@ -285,6 +328,27 @@ contract HarvestPoolTest is Test {
         assertEq(pool.weightOf(id), 3);
     }
 
+    /// The booster can only raise a Shade's weight, never cut it below the tier weight.
+    function test_boostBelow10000Reverts() public {
+        uint256 id = _mint(alice, 4); // weight 30
+        uint256 other = _mint(bob, 0);
+        _setBooster();
+        vm.expectRevert(HarvestPool.InvalidBoost.selector);
+        booster.boost(pool, id, 9999);
+        vm.expectRevert(HarvestPool.InvalidBoost.selector);
+        booster.boost(pool, other, 1);
+        assertEq(pool.weightOf(id), 30);
+
+        booster.boost(pool, id, 10000);
+        assertEq(pool.weightOf(id), 30);
+        booster.boost(pool, id, 15000);
+        assertEq(pool.weightOf(id), 45);
+        // Back down to the base is allowed; below it is not.
+        booster.boost(pool, id, 10000);
+        assertEq(pool.weightOf(id), 30);
+        assertEq(pool.totalWeight(), 31);
+    }
+
     function test_boostUnregisteredReverts() public {
         _setBooster();
         vm.expectRevert(HarvestPool.NotRegistered.selector);
@@ -328,7 +392,7 @@ contract HarvestPoolTest is Test {
         string[] memory keys = vm.parseJsonKeys(json, ".methodIdentifiers");
 
         // Every state-changing external (receive is not a selector).
-        string[10] memory mutating = [
+        string[11] memory mutating = [
             "harvest()",
             "settle(uint256[])",
             "register(uint256,uint8)",
@@ -338,15 +402,18 @@ contract HarvestPoolTest is Test {
             "pause()",
             "unpause()",
             "renounceOwnership()",
-            "transferOwnership(address)"
+            "transferOwnership(address)",
+            "acceptOwnership()"
         ];
         // Read-only externals.
-        string[16] memory views = [
+        string[18] memory views = [
             "pending(uint256)",
             "weightOf(uint256)",
             "harvestsSince(uint256)",
             "owner()",
+            "pendingOwner()",
             "paused()",
+            "pausedUntil()",
             "nft()",
             "totalWeight()",
             "accPerWeight()",

@@ -4,12 +4,12 @@ pragma solidity ^0.8.24;
 import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 import {IERC721} from "@openzeppelin/contracts/token/ERC721/IERC721.sol";
 import {IERC6551Account} from "./interfaces/IERC6551Account.sol";
-import {IERC6551Executable} from "./interfaces/IERC6551Executable.sol";
 
 /// @notice Locked ERC-6551 token bound account. It holds native HYPE for one Shade NFT and
 ///         can only be emptied by the NFT contract itself through `payout`. Nobody else,
-///         including the token holder, can move funds out.
-contract ShadeAccount is IERC165, IERC6551Account, IERC6551Executable {
+///         including the token holder, can move funds out. It deliberately does not advertise
+///         the ERC-6551 executable interface: `execute` exists but always reverts.
+contract ShadeAccount is IERC165, IERC6551Account {
     uint256 internal constant BPS = 10_000;
 
     error Locked();
@@ -44,7 +44,7 @@ contract ShadeAccount is IERC165, IERC6551Account, IERC6551Executable {
         return bytes4(0);
     }
 
-    /// @notice Always reverts. Present only to satisfy the executable account interface.
+    /// @notice Always reverts. Kept so callers probing for it get a clear `Locked` error.
     function execute(address, uint256, bytes calldata, uint8) external payable returns (bytes memory) {
         revert Locked();
     }
@@ -65,8 +65,7 @@ contract ShadeAccount is IERC165, IERC6551Account, IERC6551Executable {
     }
 
     function supportsInterface(bytes4 interfaceId) external pure returns (bool) {
-        return interfaceId == type(IERC165).interfaceId || interfaceId == type(IERC6551Account).interfaceId
-            || interfaceId == type(IERC6551Executable).interfaceId;
+        return interfaceId == type(IERC165).interfaceId || interfaceId == type(IERC6551Account).interfaceId;
     }
 
     function _send(address recipient, uint256 amount) internal {

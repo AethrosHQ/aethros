@@ -2,9 +2,10 @@
 pragma solidity ^0.8.24;
 
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
-import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
+import {Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {IHarvestPool} from "./interfaces/IHarvestPool.sol";
+import {ExpiringPause} from "./utils/ExpiringPause.sol";
 
 interface IShadeAccountOf {
     function accountOf(uint256 tokenId) external view returns (address);
@@ -12,7 +13,8 @@ interface IShadeAccountOf {
 
 /// @notice Collects HYPE and, at most once per 24h, distributes it to all live Shades weighted by tier.
 /// There is no owner withdrawal: HYPE only leaves via harvest bounty and settle.
-contract HarvestPool is IHarvestPool, Ownable, Pausable, ReentrancyGuard {
+/// A harvest pause lifts itself after at most 7 days; ownership moves in two steps and cannot be renounced.
+contract HarvestPool is IHarvestPool, Ownable2Step, ExpiringPause, ReentrancyGuard {
     uint256 internal constant PRECISION = 1e18;
     uint256 public constant HARVEST_INTERVAL = 1 days;
     uint256 public constant BOUNTY_CAP = 0.1 ether;
@@ -52,6 +54,7 @@ contract HarvestPool is IHarvestPool, Ownable, Pausable, ReentrancyGuard {
     error BoosterAlreadySet();
     error BoosterNotActive();
     error TransferFailed();
+    error RenounceDisabled();
 
     modifier onlyNFT() {
         if (msg.sender != nft) revert NotNFT();
@@ -182,17 +185,18 @@ contract HarvestPool is IHarvestPool, Ownable, Pausable, ReentrancyGuard {
         emit BoosterSet(b, activeAt);
     }
 
+    /// @notice Boost only: `bps` is between 10000 (the tier weight) and 30000 (3x), so the booster
+    ///         can never cut a Shade's weight and thereby shift rewards away from its holder.
     function setBoost(uint256 id, uint16 bps) external nonReentrant {
         if (msg.sender != booster) revert NotBooster();
         if (block.timestamp < boosterActiveAt) revert BoosterNotActive();
-        if (bps == 0 || bps > MAX_BOOST) revert InvalidBoost();
+        if (bps < BASE_BOOST || bps > MAX_BOOST) revert InvalidBoost();
         uint256 oldW = _weight[id];
         if (oldW == 0) revert NotRegistered();
 
         _settle(id);
 
         uint256 newW = (_baseWeight[id] * bps) / BASE_BOOST;
-        if (newW == 0) revert InvalidBoost(); // would silently deregister the Shade
         _boost[id] = bps;
         _weight[id] = newW;
         totalWeight = totalWeight - oldW + newW;
@@ -201,11 +205,17 @@ contract HarvestPool is IHarvestPool, Ownable, Pausable, ReentrancyGuard {
 
     // ---------------------------------------------------------------- admin
 
+    /// @notice Pauses `harvest` for at most 7 days (see ExpiringPause). Settle and ascend are never paused.
     function pause() external onlyOwner {
         _pause();
     }
 
     function unpause() external onlyOwner {
         _unpause();
+    }
+
+    /// @notice Disabled: the booster socket must stay settable by an owner.
+    function renounceOwnership() public pure override {
+        revert RenounceDisabled();
     }
 }

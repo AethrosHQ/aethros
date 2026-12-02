@@ -2,10 +2,11 @@
 pragma solidity ^0.8.24;
 
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
-import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
+import {Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {IArbSys} from "./interfaces/IArbSys.sol";
 import {ShadeNFT} from "./ShadeNFT.sol";
+import {ExpiringPause} from "./utils/ExpiringPause.sol";
 
 /// @notice Commit-reveal summoning of Shades.
 ///
@@ -22,8 +23,10 @@ import {ShadeNFT} from "./ShadeNFT.sol";
 ///         every Shade is Common. There is no refund path.
 ///
 ///         The Reserve only ever leaves through reveals and `closeSale`, both of which pay
-///         Shades or the HarvestPool. The owner can only withdraw `treasuryBalance`.
-contract SummoningUrn is Ownable, Pausable, ReentrancyGuard {
+///         Shades or the HarvestPool. `treasuryBalance` can only be paid to the fixed `treasury`.
+///         No fund path depends on the owner: closing, treasury payout and the end of a pause
+///         all work without it, ownership moves in two steps and cannot be renounced.
+contract SummoningUrn is Ownable2Step, ExpiringPause, ReentrancyGuard {
     IArbSys internal constant ARB_SYS = IArbSys(address(0x64));
 
     uint256 internal constant BPS = 10_000;
@@ -33,6 +36,7 @@ contract SummoningUrn is Ownable, Pausable, ReentrancyGuard {
     uint256 internal constant REVEAL_DELAY = 2;
     uint256 internal constant HASH_WINDOW = 256;
     uint256 internal constant SALE_TIMEOUT = 30 days;
+    uint256 internal constant FULL_WAVE_TIMEOUT = 90 days;
 
     struct Commit {
         address user;
@@ -85,6 +89,8 @@ contract SummoningUrn is Ownable, Pausable, ReentrancyGuard {
     error CloseNotAllowed();
     error AlreadyClosed();
     error TransferFailed();
+    error MaxTierBelowMinimum(uint8 maxTier, uint8 minMaxTier);
+    error RenounceDisabled();
 
     constructor(address nft_, address payable pool_, address treasury_) Ownable(msg.sender) {
         if (nft_ == address(0) || pool_ == address(0) || treasury_ == address(0)) revert ZeroAddress();
@@ -104,7 +110,9 @@ contract SummoningUrn is Ownable, Pausable, ReentrancyGuard {
     }
 
     /// @notice The `maxTier` a commit of `count` Shades would get if it were made now.
+    ///         Reverts with `InvalidCount` for a count `commit` would reject (0 or above `maxPerTx`).
     function currentMaxTier(uint8 count) external view returns (uint8 maxTier) {
+        if (count == 0 || count > maxPerTx()) revert InvalidCount();
         uint256 amount = uint256(count) * price;
         uint256 free = freeReserve() + (amount * 85) / 100 - uint256(count) * _value(0);
         (maxTier,) = _pickTier(count, free);
@@ -112,7 +120,9 @@ contract SummoningUrn is Ownable, Pausable, ReentrancyGuard {
 
     // --------------------------------------------------------------- commit
 
-    function commit(uint8 count) external payable whenNotPaused nonReentrant returns (uint256 id) {
+    /// @param minMaxTier The lowest `maxTier` the caller accepts, normally the tier it was shown.
+    ///        Protects against commits landing first and using up the free Reserve.
+    function commit(uint8 count, uint8 minMaxTier) external payable whenNotPaused nonReentrant returns (uint256 id) {
         if (closed) revert SaleIsClosed();
         if (count == 0 || count > maxPerTx()) revert InvalidCount();
         if (msg.value != uint256(count) * price) revert WrongPayment();
@@ -129,6 +139,7 @@ contract SummoningUrn is Ownable, Pausable, ReentrancyGuard {
         escrowed += base;
 
         (uint8 maxTier, uint256 extra) = _pickTier(count, freeReserve());
+        if (maxTier < minMaxTier) revert MaxTierBelowMinimum(maxTier, minMaxTier);
         escrowed += extra;
 
         uint256 target = ARB_SYS.arbBlockNumber() + REVEAL_DELAY;
@@ -181,16 +192,20 @@ contract SummoningUrn is Ownable, Pausable, ReentrancyGuard {
 
     // ----------------------------------------------------------- close sale
 
-    /// @notice Ends the sale and moves the free Reserve to the HarvestPool. The owner may call it
-    ///         once every Shade is minted; anyone may call it once the current wave still has room
-    ///         but nobody has committed for 30 days. A wave that is merely full (waiting for the
-    ///         owner to open the next one) cannot be closed this way.
+    /// @notice Ends the sale and moves the free Reserve to the HarvestPool. Anyone may call it:
+    ///         - once every Shade is minted (sold out);
+    ///         - once the current wave still has room but nobody has committed for 30 days (idle);
+    ///         - once the current wave is full and nobody has committed for 90 days, so a sale whose
+    ///           next wave is never opened (for example because the owner is gone) still ends.
+    ///         Nothing can close the sale before the first commit.
     ///         Escrow stays so pending commits can still be revealed.
     function closeSale() external nonReentrant {
         if (closed) revert AlreadyClosed();
-        bool soldOut = msg.sender == owner() && nft.totalMinted() == MAX_SUPPLY;
-        bool stale = lastCommitAt != 0 && reserved < waveCap && block.timestamp >= lastCommitAt + SALE_TIMEOUT;
-        if (!soldOut && !stale) revert CloseNotAllowed();
+        bool soldOut = nft.totalMinted() == MAX_SUPPLY;
+        bool started = lastCommitAt != 0;
+        bool idle = started && reserved < waveCap && block.timestamp >= lastCommitAt + SALE_TIMEOUT;
+        bool fullWaveStale = started && reserved == waveCap && block.timestamp >= lastCommitAt + FULL_WAVE_TIMEOUT;
+        if (!soldOut && !idle && !fullWaveStale) revert CloseNotAllowed();
 
         closed = true;
         uint256 amount = freeReserve();
@@ -210,7 +225,8 @@ contract SummoningUrn is Ownable, Pausable, ReentrancyGuard {
     }
 
     /// @notice Pays the accumulated treasury share to the fixed `treasury`. Never touches the Reserve.
-    function withdrawTreasury() external onlyOwner nonReentrant {
+    ///         Permissionless: the payee is immutable, so the caller cannot redirect anything.
+    function withdrawTreasury() external nonReentrant {
         uint256 amount = treasuryBalance;
         treasuryBalance = 0;
         _send(payable(treasury), amount);
@@ -227,12 +243,18 @@ contract SummoningUrn is Ownable, Pausable, ReentrancyGuard {
         waveCap = cap;
     }
 
+    /// @notice Pauses `commit` for at most 7 days (see ExpiringPause). Reveals are never paused.
     function pause() external onlyOwner {
         _pause();
     }
 
     function unpause() external onlyOwner {
         _unpause();
+    }
+
+    /// @notice Disabled: the urn must always have an owner able to open waves.
+    function renounceOwnership() public pure override {
+        revert RenounceDisabled();
     }
 
     // ------------------------------------------------------------- internal

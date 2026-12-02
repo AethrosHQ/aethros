@@ -74,7 +74,8 @@ contract ShadeAccountTest is Test {
     function test_supportsInterface() public view {
         assertTrue(acct.supportsInterface(type(IERC165).interfaceId));
         assertTrue(acct.supportsInterface(type(IERC6551Account).interfaceId));
-        assertTrue(acct.supportsInterface(type(IERC6551Executable).interfaceId));
+        // execute() always reverts, so the account must not advertise itself as executable.
+        assertFalse(acct.supportsInterface(type(IERC6551Executable).interfaceId));
         assertFalse(acct.supportsInterface(0xffffffff));
     }
 

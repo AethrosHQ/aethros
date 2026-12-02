@@ -4,6 +4,7 @@ pragma solidity ^0.8.24;
 import {ERC721} from "@openzeppelin/contracts/token/ERC721/ERC721.sol";
 import {ERC2981} from "@openzeppelin/contracts/token/common/ERC2981.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
+import {Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {IERC6551Registry} from "./interfaces/IERC6551Registry.sol";
 import {IHarvestPool} from "./interfaces/IHarvestPool.sol";
@@ -12,7 +13,8 @@ import {ShadeAccount} from "./ShadeAccount.sol";
 /// @notice Shade NFTs. Each token owns a locked ERC-6551 account holding native HYPE.
 ///         Minting is reserved for the SummoningUrn. `ascend` burns the token and pays the
 ///         account balance out: 95% to the holder, 5% to the HarvestPool.
-contract ShadeNFT is ERC721, ERC2981, Ownable, ReentrancyGuard {
+///         Ownership moves in two steps and cannot be renounced.
+contract ShadeNFT is ERC721, ERC2981, Ownable2Step, ReentrancyGuard {
     uint256 public constant MAX_SUPPLY = 3333;
     uint8 public constant MAX_TIER = 4;
     uint96 public constant ROYALTY_BPS = 500;
@@ -25,6 +27,7 @@ contract ShadeNFT is ERC721, ERC2981, Ownable, ReentrancyGuard {
     error ZeroAddress();
     error AlreadySet();
     error TransferFailed();
+    error RenounceDisabled();
 
     IERC6551Registry public immutable registry;
     address public immutable accountImpl;
@@ -120,6 +123,11 @@ contract ShadeNFT is ERC721, ERC2981, Ownable, ReentrancyGuard {
 
     function totalMinted() external view returns (uint256) {
         return _minted;
+    }
+
+    /// @notice Disabled: the base URI must stay maintainable by an owner.
+    function renounceOwnership() public pure override {
+        revert RenounceDisabled();
     }
 
     function supportsInterface(bytes4 interfaceId) public view override(ERC721, ERC2981) returns (bool) {

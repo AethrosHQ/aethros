@@ -3,7 +3,7 @@ pragma solidity ^0.8.24;
 
 import {Test} from "forge-std/Test.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
-import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
+import {ExpiringPause} from "../src/utils/ExpiringPause.sol";
 import {SummoningUrn} from "../src/SummoningUrn.sol";
 import {ShadeNFT} from "../src/ShadeNFT.sol";
 import {ShadeAccount} from "../src/ShadeAccount.sol";
@@ -14,7 +14,7 @@ import {MockArbSys} from "./mocks/MockArbSys.sol";
 /// @notice Commits from a contract with no receive() and no onERC721Received.
 contract RejectingCommitter {
     function commit(SummoningUrn urn, uint8 count) external payable returns (uint256) {
-        return urn.commit{value: msg.value}(count);
+        return urn.commit{value: msg.value}(count, 0);
     }
 }
 
@@ -63,7 +63,7 @@ contract SummoningUrnTest is Test {
     function _commit(address user, uint8 count) internal returns (uint256 id) {
         uint256 value = uint256(count) * urn.price(); // read before prank: prank applies to the next call
         vm.prank(user);
-        id = urn.commit{value: value}(count);
+        id = urn.commit{value: value}(count, 0);
     }
 
     function _target(uint256 id) internal view returns (uint256 target) {
@@ -152,13 +152,13 @@ contract SummoningUrnTest is Test {
     function test_commitWrongValueReverts() public {
         vm.prank(alice);
         vm.expectRevert(SummoningUrn.WrongPayment.selector);
-        urn.commit{value: 1 ether}(2);
+        urn.commit{value: 1 ether}(2, 0);
     }
 
     function test_commitZeroCountReverts() public {
         vm.prank(alice);
         vm.expectRevert(SummoningUrn.InvalidCount.selector);
-        urn.commit{value: 0}(0);
+        urn.commit{value: 0}(0, 0);
     }
 
     function test_priceLockedAfterFirstCommit() public {
@@ -184,7 +184,7 @@ contract SummoningUrnTest is Test {
 
         vm.prank(alice);
         vm.expectRevert(SummoningUrn.InvalidCount.selector);
-        urn.commit{value: 6 ether}(6);
+        urn.commit{value: 6 ether}(6, 0);
 
         _commit(alice, 5);
         assertEq(urn.reserved(), 5);
@@ -195,7 +195,7 @@ contract SummoningUrnTest is Test {
 
         vm.prank(alice);
         vm.expectRevert(SummoningUrn.InvalidCount.selector);
-        urn.commit{value: 11 ether}(11);
+        urn.commit{value: 11 ether}(11, 0);
     }
 
     function test_waveCapEnforced() public {
@@ -207,14 +207,14 @@ contract SummoningUrnTest is Test {
 
         vm.prank(alice);
         vm.expectRevert(SummoningUrn.WaveCapExceeded.selector);
-        urn.commit{value: 4 ether}(4);
+        urn.commit{value: 4 ether}(4, 0);
 
         _commit(alice, 3);
         assertEq(urn.reserved(), 333);
 
         vm.prank(alice);
         vm.expectRevert(SummoningUrn.WaveCapExceeded.selector);
-        urn.commit{value: 1 ether}(1);
+        urn.commit{value: 1 ether}(1, 0);
 
         urn.setWaveCap(334);
         _commit(alice, 1);
@@ -537,7 +537,7 @@ contract SummoningUrnTest is Test {
 
         vm.prank(alice);
         vm.expectRevert(SummoningUrn.SaleIsClosed.selector);
-        urn.commit{value: 1 ether}(1);
+        urn.commit{value: 1 ether}(1, 0);
 
         vm.expectRevert(SummoningUrn.SaleIsClosed.selector);
         urn.seedReserve{value: 1 ether}();
@@ -560,15 +560,28 @@ contract SummoningUrnTest is Test {
         _assertBalanceInvariant();
     }
 
-    function test_staleCloseOnlyWhileWaveOpen() public {
-        // Sell out the genesis wave: 66 * 5 + 3 = 333.
+    function _fillGenesisWave() internal {
+        // 66 * 5 + 3 = 333.
         for (uint256 i; i < 66; i++) {
             _commit(alice, 5);
         }
         _commit(alice, 3);
         assertEq(urn.reserved(), urn.waveCap());
+    }
 
-        // Between waves the sale is full, not idle: nobody can close it.
+    /// @dev Simulates a lost owner key: ownership moves to an address nobody controls.
+    function _loseOwnership() internal {
+        address lost = address(0xDEAD);
+        urn.transferOwnership(lost);
+        vm.prank(lost);
+        urn.acceptOwnership();
+        assertEq(urn.owner(), lost);
+    }
+
+    function test_staleCloseOnlyWhileWaveOpen() public {
+        _fillGenesisWave();
+
+        // Between waves the sale is full, not idle: the 30-day path does not apply.
         vm.warp(block.timestamp + 31 days);
         vm.prank(bob);
         vm.expectRevert(SummoningUrn.CloseNotAllowed.selector);
@@ -585,18 +598,85 @@ contract SummoningUrnTest is Test {
         _assertBalanceInvariant();
     }
 
-    function test_closeSaleOwnerAfterSellout() public {
-        _commit(alice, 1);
-        vm.mockCall(address(nft), abi.encodeWithSelector(ShadeNFT.totalMinted.selector), abi.encode(uint256(3333)));
+    function test_fullWaveCloseAfter90Days() public {
+        _fillGenesisWave();
+        uint256 t0 = urn.lastCommitAt();
 
-        // Sellout alone does not let a non-owner close early.
+        vm.warp(t0 + 90 days - 1);
         vm.prank(bob);
         vm.expectRevert(SummoningUrn.CloseNotAllowed.selector);
         urn.closeSale();
 
+        vm.warp(t0 + 90 days);
+        uint256 free = urn.freeReserve();
+        uint256 poolBefore = address(pool).balance;
+        vm.prank(bob);
+        urn.closeSale();
+        assertTrue(urn.closed());
+        assertEq(address(pool).balance - poolBefore, free);
+        _assertBalanceInvariant();
+    }
+
+    function test_closeSaleSoldOutAnyone() public {
+        _commit(alice, 1);
+        vm.mockCall(address(nft), abi.encodeWithSelector(ShadeNFT.totalMinted.selector), abi.encode(uint256(3333)));
+
+        // Sold out: anyone may close immediately, no owner needed.
+        vm.prank(bob);
         urn.closeSale();
         assertTrue(urn.closed());
         vm.clearMockedCalls();
+    }
+
+    function test_closeSaleNotSoldOutBeforeTimeouts() public {
+        _commit(alice, 1);
+        vm.mockCall(address(nft), abi.encodeWithSelector(ShadeNFT.totalMinted.selector), abi.encode(uint256(3332)));
+        // The owner has no special close right either.
+        vm.expectRevert(SummoningUrn.CloseNotAllowed.selector);
+        urn.closeSale();
+        vm.prank(bob);
+        vm.expectRevert(SummoningUrn.CloseNotAllowed.selector);
+        urn.closeSale();
+        vm.clearMockedCalls();
+    }
+
+    function test_closeSaleIdleWithoutOwner() public {
+        urn.seedReserve{value: 10 ether}();
+        _commit(alice, 2);
+        _loseOwnership();
+        vm.warp(block.timestamp + 30 days);
+        vm.prank(bob);
+        urn.closeSale();
+        assertTrue(urn.closed());
+        assertEq(urn.freeReserve(), 0);
+        _assertBalanceInvariant();
+    }
+
+    function test_closeSaleFullWaveWithoutOwner() public {
+        _fillGenesisWave();
+        _loseOwnership();
+        vm.warp(block.timestamp + 90 days);
+        vm.prank(bob);
+        urn.closeSale();
+        assertTrue(urn.closed());
+        _assertBalanceInvariant();
+    }
+
+    function test_closeSaleSoldOutWithoutOwner() public {
+        _commit(alice, 1);
+        _loseOwnership();
+        vm.mockCall(address(nft), abi.encodeWithSelector(ShadeNFT.totalMinted.selector), abi.encode(uint256(3333)));
+        vm.prank(bob);
+        urn.closeSale();
+        assertTrue(urn.closed());
+        vm.clearMockedCalls();
+    }
+
+    function test_noCloseBeforeFirstCommitEvenAfterLongWait() public {
+        vm.warp(block.timestamp + 1000 days);
+        vm.prank(bob);
+        vm.expectRevert(SummoningUrn.CloseNotAllowed.selector);
+        urn.closeSale();
     }
 
     // ---------------------------------------------------------------- pause
@@ -610,15 +690,57 @@ contract SummoningUrnTest is Test {
 
         urn.pause();
         vm.prank(alice);
-        vm.expectRevert(Pausable.EnforcedPause.selector);
-        urn.commit{value: 1 ether}(1);
+        vm.expectRevert(ExpiringPause.EnforcedPause.selector);
+        urn.commit{value: 1 ether}(1, 0);
 
         _mineTarget(id, keccak256("paused"));
         _reveal(id);
         assertEq(nft.totalMinted(), 1);
 
         urn.unpause();
+        assertEq(urn.pausedUntil(), 0);
         _commit(alice, 1);
+    }
+
+    function test_pauseExpiresAfter7Days() public {
+        uint256 t0 = block.timestamp;
+        urn.pause();
+        assertTrue(urn.paused());
+        assertEq(urn.pausedUntil(), t0 + 7 days);
+
+        // Pausing again while paused cannot extend the pause.
+        vm.expectRevert(ExpiringPause.EnforcedPause.selector);
+        urn.pause();
+
+        vm.warp(t0 + 7 days - 1);
+        assertTrue(urn.paused());
+        vm.prank(alice);
+        vm.expectRevert(ExpiringPause.EnforcedPause.selector);
+        urn.commit{value: 1 ether}(1, 0);
+
+        // Expired without anyone acting: commits work again.
+        vm.warp(t0 + 7 days);
+        assertFalse(urn.paused());
+        _commit(alice, 1);
+
+        // A new pause after expiry is allowed and again lasts at most 7 days.
+        urn.pause();
+        assertEq(urn.pausedUntil(), t0 + 14 days);
+        vm.warp(t0 + 14 days);
+        assertFalse(urn.paused());
+        _commit(alice, 1);
+    }
+
+    function test_pauseExpiresWithoutOwner() public {
+        urn.pause();
+        _loseOwnership();
+        vm.warp(block.timestamp + 7 days);
+        _commit(alice, 1);
+    }
+
+    function test_unpauseWhenNotPausedReverts() public {
+        vm.expectRevert(ExpiringPause.ExpectedPause.selector);
+        urn.unpause();
     }
 
     // -------------------------------------------------------------- treasury
@@ -631,13 +753,13 @@ contract SummoningUrnTest is Test {
 
         assertEq(urn.treasury(), treasury);
 
-        vm.prank(alice);
-        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, alice));
-        urn.withdrawTreasury();
-
+        // Anyone may trigger it; the payee is always the fixed treasury.
         uint256 before_ = treasury.balance;
+        uint256 aliceBefore = alice.balance;
         uint256 ownerBefore = address(this).balance;
+        vm.prank(alice);
         urn.withdrawTreasury();
+        assertEq(alice.balance, aliceBefore, "caller receives nothing");
         assertEq(address(this).balance, ownerBefore, "owner receives nothing");
         assertEq(treasury.balance - before_, 0.2 ether);
         assertEq(urn.treasuryBalance(), 0);
@@ -650,6 +772,62 @@ contract SummoningUrnTest is Test {
         urn.withdrawTreasury();
         assertEq(treasury.balance - before_, 0.2 ether);
         assertEq(address(urn).balance, reserveBefore);
+    }
+
+    function test_withdrawTreasuryWithoutOwner() public {
+        _commit(alice, 2);
+        _loseOwnership();
+        uint256 before_ = treasury.balance;
+        vm.prank(bob);
+        urn.withdrawTreasury();
+        assertEq(treasury.balance - before_, 0.1 ether);
+        _assertBalanceInvariant();
+    }
+
+    // ------------------------------------------------------ min max tier, views
+
+    function test_commitRevertsBelowMinMaxTier() public {
+        // Zero seed: a commit of 1 gets Rare.
+        assertEq(urn.currentMaxTier(1), RARE);
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(SummoningUrn.MaxTierBelowMinimum.selector, RARE, EPIC));
+        urn.commit{value: 1 ether}(1, EPIC);
+        assertEq(urn.commitCount(), 0);
+    }
+
+    function test_commitPassesAtMinMaxTierEquality() public {
+        urn.seedReserve{value: 1 ether}();
+        uint8 predicted = urn.currentMaxTier(1);
+        assertEq(predicted, EPIC);
+        vm.prank(alice);
+        uint256 id = urn.commit{value: 1 ether}(1, predicted);
+        assertEq(_maxTier(id), EPIC);
+    }
+
+    function test_commitMinMaxTierFrontRun() public {
+        urn.seedReserve{value: 8 ether}();
+        // Alice sees Mythic for one Shade, but Bob's commit lands first and takes the room.
+        uint8 seen = urn.currentMaxTier(1);
+        assertEq(seen, MYTHIC);
+        _commit(bob, 1);
+        uint8 now_ = urn.currentMaxTier(1);
+        assertLt(now_, seen);
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(SummoningUrn.MaxTierBelowMinimum.selector, now_, seen));
+        urn.commit{value: 1 ether}(1, seen);
+    }
+
+    function test_currentMaxTierRejectsBadCount() public {
+        vm.expectRevert(SummoningUrn.InvalidCount.selector);
+        urn.currentMaxTier(0);
+        vm.expectRevert(SummoningUrn.InvalidCount.selector);
+        urn.currentMaxTier(6);
+        assertEq(urn.currentMaxTier(5), RARE);
+
+        urn.setWaveCap(334);
+        assertEq(urn.currentMaxTier(10), RARE);
+        vm.expectRevert(SummoningUrn.InvalidCount.selector);
+        urn.currentMaxTier(11);
     }
 
     function test_constructorRejectsZeroTreasury() public {
@@ -689,8 +867,8 @@ contract SummoningUrnTest is Test {
         string[] memory keys = vm.parseJsonKeys(json, ".methodIdentifiers");
 
         // Every state-changing external.
-        string[11] memory mutating = [
-            "commit(uint8)",
+        string[12] memory mutating = [
+            "commit(uint8,uint8)",
             "reveal(uint256)",
             "closeSale()",
             "seedReserve()",
@@ -700,10 +878,11 @@ contract SummoningUrnTest is Test {
             "pause()",
             "unpause()",
             "renounceOwnership()",
-            "transferOwnership(address)"
+            "transferOwnership(address)",
+            "acceptOwnership()"
         ];
         // Read-only externals.
-        string[18] memory views = [
+        string[20] memory views = [
             "nft()",
             "pool()",
             "treasury()",
@@ -721,7 +900,9 @@ contract SummoningUrnTest is Test {
             "commits(uint256)",
             "currentMaxTier(uint8)",
             "owner()",
-            "paused()"
+            "pendingOwner()",
+            "paused()",
+            "pausedUntil()"
         ];
 
         assertEq(keys.length, mutating.length + views.length, "unexpected selector count");

@@ -7,6 +7,13 @@ import {ShadeNFT} from "../../src/ShadeNFT.sol";
 import {HarvestPool} from "../../src/HarvestPool.sol";
 import {MockArbSys} from "../mocks/MockArbSys.sol";
 
+/// @notice Stand-in for a future token booster: forwards setBoost calls.
+contract BoosterStub {
+    function boost(HarvestPool pool, uint256 id, uint16 bps) external {
+        pool.setBoost(id, bps);
+    }
+}
+
 /// @notice Bounded random actions against the full system. Tracks the urn's expected balance
 ///         through ghost variables and flags any urn balance change outside the allowed paths.
 contract Handler is Test {
@@ -14,7 +21,9 @@ contract Handler is Test {
     ShadeNFT public nft;
     HarvestPool public pool;
     MockArbSys public arb;
+    BoosterStub public booster;
     address public urnOwner;
+    bool public ownerLost;
 
     address[] public actors;
     uint256[] public tokenIds;
@@ -38,12 +47,23 @@ contract Handler is Test {
     uint256 public nAscend;
     uint256 public nTransfer;
     uint256 public nClose;
+    uint256 public nBoost;
+    uint256 public nPause;
+    uint256 public nOwnerLost;
 
-    constructor(SummoningUrn urn_, ShadeNFT nft_, HarvestPool pool_, MockArbSys arb_, address urnOwner_) {
+    constructor(
+        SummoningUrn urn_,
+        ShadeNFT nft_,
+        HarvestPool pool_,
+        MockArbSys arb_,
+        BoosterStub booster_,
+        address urnOwner_
+    ) {
         urn = urn_;
         nft = nft_;
         pool = pool_;
         arb = arb_;
+        booster = booster_;
         urnOwner = urnOwner_;
         for (uint256 i; i < 4; i++) {
             address a = address(uint160(0xAC700 + i));
@@ -68,10 +88,12 @@ contract Handler is Test {
         uint8 count = uint8(bound(countSeed, 1, urn.maxPerTx()));
         uint256 value = uint256(count) * urn.price();
         if (urn.closed() || urn.paused() || urn.reserved() + count > urn.waveCap()) return;
+        // Half the time the caller insists on the tier it was shown, which must always hold in the same block.
+        uint8 minMaxTier = actorSeed % 2 == 0 ? urn.currentMaxTier(count) : 0;
 
         uint256 before = address(urn).balance;
         vm.prank(actor);
-        urn.commit{value: value}(count);
+        urn.commit{value: value}(count, minMaxTier);
         nCommit++;
 
         uint256 poolShare = (value * 10) / 100;
@@ -188,17 +210,18 @@ contract Handler is Test {
         if (address(urn).balance != before) unexpectedUrnChange = true;
     }
 
-    function withdrawTreasury() external {
+    /// @dev Permissionless: any actor may push the treasury share to the fixed treasury.
+    function withdrawTreasury(uint256 actorSeed) external {
         uint256 amount = urn.treasuryBalance();
         uint256 before = address(urn).balance;
-        vm.prank(urnOwner);
+        vm.prank(actors[actorSeed % actors.length]);
         urn.withdrawTreasury();
         ghostOutTreasury += amount;
         if (before - address(urn).balance != amount) unexpectedUrnChange = true;
     }
 
     function seedReserve(uint96 amount) external {
-        if (urn.closed()) return;
+        if (urn.closed() || ownerLost) return;
         uint256 value = bound(amount, 0, 50 ether);
         vm.prank(urnOwner);
         urn.seedReserve{value: value}();
@@ -208,7 +231,8 @@ contract Handler is Test {
     /// @dev Rare: let the sale go stale and close it, to cover the post-close reveal path.
     function closeSale(uint256 seed) external {
         if (seed % 8 != 0 || urn.closed() || urn.lastCommitAt() == 0) return;
-        vm.warp(block.timestamp + 31 days);
+        // A full wave only closes through the 90-day fallback; an open one after 30 idle days.
+        vm.warp(block.timestamp + (urn.reserved() == urn.waveCap() ? 91 days : 31 days));
         uint256 before = address(urn).balance;
         uint256 free = urn.freeReserve();
         try urn.closeSale() {
@@ -216,5 +240,46 @@ contract Handler is Test {
             ghostOutClose += free;
             if (before - address(urn).balance != free) unexpectedUrnChange = true;
         } catch {}
+    }
+
+    /// @dev The booster may only raise a live Shade's weight, up to 3x.
+    function boost(uint256 seed, uint16 bps) external {
+        if (tokenIds.length == 0) return;
+        uint256 id = tokenIds[seed % tokenIds.length];
+        if (burned[id]) return;
+        uint16 b = uint16(bound(bps, 10_000, 30_000));
+        uint256 urnBefore = address(urn).balance;
+        booster.boost(pool, id, b);
+        nBoost++;
+        if (address(urn).balance != urnBefore) unexpectedUrnChange = true;
+    }
+
+    /// @dev Owner pauses summon and harvest. Pauses expire on their own after 7 days.
+    function pause(uint8 which) external {
+        if (ownerLost) return;
+        vm.startPrank(urnOwner);
+        if (which % 2 == 0 && !urn.paused()) urn.pause();
+        if (which % 3 == 0 && !pool.paused()) pool.pause();
+        vm.stopPrank();
+        nPause++;
+    }
+
+    /// @dev Rare: the owner key is lost (ownership moved to an address nobody controls). Every
+    ///      fund path must keep working without it.
+    function loseOwnership(uint256 seed) external {
+        if (ownerLost || seed % 16 != 0) return;
+        address lost = address(0xDEAD);
+        vm.startPrank(urnOwner);
+        urn.transferOwnership(lost);
+        pool.transferOwnership(lost);
+        nft.transferOwnership(lost);
+        vm.stopPrank();
+        vm.startPrank(lost);
+        urn.acceptOwnership();
+        pool.acceptOwnership();
+        nft.acceptOwnership();
+        vm.stopPrank();
+        ownerLost = true;
+        nOwnerLost++;
     }
 }

@@ -8,7 +8,7 @@ import {ShadeAccount} from "../../src/ShadeAccount.sol";
 import {HarvestPool} from "../../src/HarvestPool.sol";
 import {ERC6551Registry} from "../../src/ERC6551Registry.sol";
 import {MockArbSys} from "../mocks/MockArbSys.sol";
-import {Handler} from "./Handler.sol";
+import {Handler, BoosterStub} from "./Handler.sol";
 
 /// forge-config: default.invariant.runs = 256
 contract AethrosInvariantTest is Test {
@@ -32,9 +32,13 @@ contract AethrosInvariantTest is Test {
         nft.setUrn(address(urn));
         nft.setPool(address(pool));
 
-        handler = new Handler(urn, nft, pool, arb, address(this));
+        BoosterStub booster = new BoosterStub();
+        pool.setBooster(address(booster));
+        vm.warp(block.timestamp + 48 hours);
+
+        handler = new Handler(urn, nft, pool, arb, booster, address(this));
         targetContract(address(handler));
-        bytes4[] memory sels = new bytes4[](10);
+        bytes4[] memory sels = new bytes4[](13);
         sels[0] = Handler.commit.selector;
         sels[1] = Handler.advance.selector;
         sels[2] = Handler.reveal.selector;
@@ -45,6 +49,9 @@ contract AethrosInvariantTest is Test {
         sels[7] = Handler.withdrawTreasury.selector;
         sels[8] = Handler.closeSale.selector;
         sels[9] = Handler.seedReserve.selector;
+        sels[10] = Handler.boost.selector;
+        sels[11] = Handler.pause.selector;
+        sels[12] = Handler.loseOwnership.selector;
         targetSelector(FuzzSelector({addr: address(handler), selectors: sels}));
     }
 
@@ -81,5 +88,31 @@ contract AethrosInvariantTest is Test {
 
     function invariant_supplyBooksMatch() public view {
         assertEq(nft.totalMinted(), handler.tokenCount());
+    }
+
+    /// totalWeight is the sum of live weights, and a boost never cuts a Shade below its tier weight.
+    function invariant_weightsBooked() public view {
+        uint256 sum;
+        for (uint256 i; i < handler.tokenCount(); i++) {
+            uint256 id = handler.tokenAt(i);
+            uint256 w = pool.weightOf(id);
+            if (handler.burned(id)) {
+                assertEq(w, 0);
+                continue;
+            }
+            uint256 base = _tierWeight(nft.tierOf(id));
+            assertGe(w, base);
+            assertLe(w, base * 3);
+            sum += w;
+        }
+        assertEq(sum, pool.totalWeight());
+    }
+
+    function _tierWeight(uint8 tier) internal pure returns (uint256) {
+        if (tier == 0) return 1;
+        if (tier == 1) return 2;
+        if (tier == 2) return 4;
+        if (tier == 3) return 10;
+        return 30;
     }
 }
