@@ -20,8 +20,7 @@ abstract contract NetworkGuard is Script {
         if (isElysium) {
             require(block.chainid == ELYSIUM_CHAIN_ID, "NETWORK=elysium but the chain id is not 99901");
             require(
-                _eq(vm.envOr("CONFIRM_NETWORK", string("")), "elysium"),
-                "NETWORK=elysium needs CONFIRM_NETWORK=elysium"
+                _eq(vm.envOr("CONFIRM_NETWORK", string("")), "elysium"), "NETWORK=elysium needs CONFIRM_NETWORK=elysium"
             );
             require(!anvilNode, "NETWORK=elysium but the RPC answers anvil_nodeInfo (a local fork)");
         } else if (broadcasting) {

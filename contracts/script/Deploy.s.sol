@@ -72,6 +72,8 @@ contract Deploy is NetworkGuard {
         console.log(string.concat(name, " owner"), o);
         console.log(string.concat(name, " pendingOwner"), p);
         require(o == deployer, string.concat("Deploy: unexpected owner on ", name));
-        require(p == (owner_ == deployer ? address(0) : owner_), string.concat("Deploy: unexpected pendingOwner on ", name));
+        require(
+            p == (owner_ == deployer ? address(0) : owner_), string.concat("Deploy: unexpected pendingOwner on ", name)
+        );
     }
 }
