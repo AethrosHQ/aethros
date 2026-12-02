@@ -182,12 +182,14 @@ contract SummoningUrn is Ownable, Pausable, ReentrancyGuard {
     // ----------------------------------------------------------- close sale
 
     /// @notice Ends the sale and moves the free Reserve to the HarvestPool. The owner may call it
-    ///         once every Shade is minted; anyone may call it 30 days after the last commit.
+    ///         once every Shade is minted; anyone may call it once the current wave still has room
+    ///         but nobody has committed for 30 days. A wave that is merely full (waiting for the
+    ///         owner to open the next one) cannot be closed this way.
     ///         Escrow stays so pending commits can still be revealed.
     function closeSale() external nonReentrant {
         if (closed) revert AlreadyClosed();
         bool soldOut = msg.sender == owner() && nft.totalMinted() == MAX_SUPPLY;
-        bool stale = lastCommitAt != 0 && block.timestamp >= lastCommitAt + SALE_TIMEOUT;
+        bool stale = lastCommitAt != 0 && reserved < waveCap && block.timestamp >= lastCommitAt + SALE_TIMEOUT;
         if (!soldOut && !stale) revert CloseNotAllowed();
 
         closed = true;
@@ -207,11 +209,11 @@ contract SummoningUrn is Ownable, Pausable, ReentrancyGuard {
         emit ReserveSeeded(msg.value);
     }
 
-    function withdrawTreasury(address to) external onlyOwner nonReentrant {
-        if (to == address(0)) revert ZeroAddress();
+    /// @notice Pays the accumulated treasury share to the fixed `treasury`. Never touches the Reserve.
+    function withdrawTreasury() external onlyOwner nonReentrant {
         uint256 amount = treasuryBalance;
         treasuryBalance = 0;
-        _send(payable(to), amount);
+        _send(payable(treasury), amount);
     }
 
     function setPrice(uint256 newPrice) external onlyOwner {

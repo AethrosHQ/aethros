@@ -496,7 +496,7 @@ contract SummoningUrnTest is Test {
     // ----------------------------------------------------------- close sale
 
     function test_closeSaleRules() public {
-        // Nobody can close before the first commit (R7), even long after deploy.
+        // Nobody can close before the first commit, even long after deploy.
         vm.warp(block.timestamp + 365 days);
         vm.expectRevert(SummoningUrn.CloseNotAllowed.selector);
         urn.closeSale();
@@ -560,6 +560,31 @@ contract SummoningUrnTest is Test {
         _assertBalanceInvariant();
     }
 
+    function test_staleCloseOnlyWhileWaveOpen() public {
+        // Sell out the genesis wave: 66 * 5 + 3 = 333.
+        for (uint256 i; i < 66; i++) {
+            _commit(alice, 5);
+        }
+        _commit(alice, 3);
+        assertEq(urn.reserved(), urn.waveCap());
+
+        // Between waves the sale is full, not idle: nobody can close it.
+        vm.warp(block.timestamp + 31 days);
+        vm.prank(bob);
+        vm.expectRevert(SummoningUrn.CloseNotAllowed.selector);
+        urn.closeSale();
+        vm.expectRevert(SummoningUrn.CloseNotAllowed.selector);
+        urn.closeSale();
+
+        // The next wave opens; 30+ days with no commit makes the sale idle.
+        urn.setWaveCap(1000);
+        vm.warp(block.timestamp + 31 days);
+        vm.prank(bob);
+        urn.closeSale();
+        assertTrue(urn.closed());
+        _assertBalanceInvariant();
+    }
+
     function test_closeSaleOwnerAfterSellout() public {
         _commit(alice, 1);
         vm.mockCall(address(nft), abi.encodeWithSelector(ShadeNFT.totalMinted.selector), abi.encode(uint256(3333)));
@@ -604,15 +629,16 @@ contract SummoningUrnTest is Test {
         uint256 reserveBefore = urn.reserve();
         uint256 escrowBefore = urn.escrowed();
 
+        assertEq(urn.treasury(), treasury);
+
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, alice));
-        urn.withdrawTreasury(alice);
-
-        vm.expectRevert(SummoningUrn.ZeroAddress.selector);
-        urn.withdrawTreasury(address(0));
+        urn.withdrawTreasury();
 
         uint256 before_ = treasury.balance;
-        urn.withdrawTreasury(treasury);
+        uint256 ownerBefore = address(this).balance;
+        urn.withdrawTreasury();
+        assertEq(address(this).balance, ownerBefore, "owner receives nothing");
         assertEq(treasury.balance - before_, 0.2 ether);
         assertEq(urn.treasuryBalance(), 0);
         assertEq(urn.reserve(), reserveBefore);
@@ -621,9 +647,14 @@ contract SummoningUrnTest is Test {
         _assertBalanceInvariant();
 
         // Nothing more to take: a second call moves zero.
-        urn.withdrawTreasury(treasury);
+        urn.withdrawTreasury();
         assertEq(treasury.balance - before_, 0.2 ether);
         assertEq(address(urn).balance, reserveBefore);
+    }
+
+    function test_constructorRejectsZeroTreasury() public {
+        vm.expectRevert(SummoningUrn.ZeroAddress.selector);
+        new SummoningUrn(address(nft), payable(address(pool)), address(0));
     }
 
     function test_seedReserveOnlyOwner() public {
@@ -663,7 +694,7 @@ contract SummoningUrnTest is Test {
             "reveal(uint256)",
             "closeSale()",
             "seedReserve()",
-            "withdrawTreasury(address)",
+            "withdrawTreasury()",
             "setPrice(uint256)",
             "setWaveCap(uint16)",
             "pause()",
