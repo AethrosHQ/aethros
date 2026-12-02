@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Deterministic builder for the 48x48 Shade pixel-art layers",
+  "description": "Deterministic builder for the Porcelain Shade vector layers",
   "scripts": {
     "build": "node build-layers.mjs",
     "check": "node check-layers.mjs",

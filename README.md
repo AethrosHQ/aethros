@@ -24,7 +24,7 @@ Owner powers are narrow: summon and harvest pauses lift themselves after at most
 | `contracts/` | Foundry project: Solidity contracts, tests, deploy scripts |
 | `keeper/` | Node + viem bot that auto-reveals commits and calls `harvest()` |
 | `web/` | Next.js frontend and metadata/card API |
-| `art/` | Pixel-art layers (48x48) and logo |
+| `art/` | Vector Shade layers (1024x1024, SVG sources) and logo |
 
 ## Contracts
 
@@ -41,14 +41,23 @@ forge test
 
 ![Sample Shades](art/preview.png)
 
-Every Shade is a 48x48 bust composed from eight layers (background, aura, body, outfit, eyes, mouth, head, item). The layers are drawn in code by `art/build-layers.mjs` from a fixed palette, so the PNGs in `web/public/layers/` can be rebuilt byte for byte. Trait names per index live in `art/manifest.json`.
+Every Shade is a "Porcelain Shade": a hooded burial shroud with a dark void for a face, two glowing eyes and Charon's obol clenched in its teeth, drifting upward toward the Aether. The art is flat vector illustration with one ink outline weight, cel shading (one shadow tone per material) and a cyan rim light from above. Gold is kept for value: the obol and Legendary-and-above gilding.
+
+A Shade is composed from eight 1024x1024 layers, in order: background, aura, shroud, eyes, obol, head, neck and item. Every layer is hand-authored as SVG path data in `art/build-layers.mjs`, written to `art/svg/<layer>/<n>.svg` and rasterised to `web/public/layers/<layer>/<n>.png`. All character layers share one set of anchors, so any combination lines up, and a rebuild is byte for byte identical. Trait names and the trait rules live in `art/manifest.json`:
+
+- the aura and the obol metal follow the tier (Common bronze, Rare silver, Epic electrum, Legendary gold, Mythic aether);
+- the Aether background is reserved for Mythic;
+- the Gilded shroud only appears from Legendary up;
+- the held item is None about 40% of the time.
+
+![Avatar-size check](art/preview-avatars.png)
 
 ```sh
 cd art
 npm install
-npm run build     # redraw web/public/layers/* and art/manifest.json
-npm run check     # sizes, RGBA, counts, opacity rules
-npm run preview   # composite sample Shades into art/preview.png
+npm run build     # redraw art/svg/*, web/public/layers/* and art/manifest.json
+npm run check     # counts, sizes, RGBA, opacity rules, manifest rules
+npm run preview   # composite sample Shades into art/preview.png and art/preview-avatars.png
 ```
 
 ## License

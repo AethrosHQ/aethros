@@ -1,18 +1,18 @@
-// Validates the Shade layer PNGs against art/manifest.json.
+// Validates the Shade layers against art/manifest.json.
 //
 //   node art/check-layers.mjs
 //
-// Asserts, for every layer listed in the manifest:
-//   - the declared number of variants exists as web/public/layers/<layer>/<n>.png
-//   - one trait name per variant, counts/names keyed in compositing order
-//   - the trait rules (aura = tier, gold body tier gate, obol mouth)
-//   - each PNG is exactly size x size, RGBA (4 channels)
+// Asserts:
+//   - manifest size, order, counts, names and rules match the expected spec
+//   - every variant exists as web/public/layers/<layer>/<n>.png and art/svg/<layer>/<n>.svg
+//   - no stale layer folders or extra variant files remain
+//   - each PNG is exactly 1024x1024 RGBA
 //   - backgrounds are fully opaque
 //   - aura/0 (tier 0) is fully transparent
-//   - every non-background layer has at least some transparent pixels
+//   - every other layer has transparency and is not empty (None variants excepted)
 // Exits non-zero with a list of failures if anything is off.
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
@@ -20,25 +20,22 @@ import sharp from "sharp";
 const ART_DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(ART_DIR, "..");
 const LAYER_DIR = join(ROOT, "web", "public", "layers");
+const SVG_DIR = join(ART_DIR, "svg");
 const MANIFEST = join(ART_DIR, "manifest.json");
 
-const EXPECTED_COUNTS = {
-  background: 6,
-  body: 5,
-  outfit: 6,
-  head: 6,
-  eyes: 5,
-  mouth: 5,
-  item: 6,
-  aura: 5,
-};
-const EXPECTED_ORDER = ["background", "aura", "body", "outfit", "eyes", "mouth", "head", "item"];
+const SIZE = 1024;
+const EXPECTED_ORDER = ["background", "aura", "shroud", "eyes", "obol", "head", "neck", "item"];
+const EXPECTED_COUNTS = { background: 9, aura: 5, shroud: 8, eyes: 10, obol: 5, head: 11, neck: 9, item: 7 };
 const EXPECTED_RULES = {
   auraIndexEqualsTier: true,
-  auraNoneIndex: 0,
-  goldBody: { layer: "body", index: 3, minTier: 3, fallbackIndex: 0 },
-  obol: { layer: "mouth", index: 0 },
+  obolIndexEqualsTier: true,
+  background: { aetherIndex: 8, aetherMinTier: 4, rareSceneIndices: [6, 7], fallbackIndex: 0 },
+  shroud: { gildedIndex: 7, gildedMinTier: 3, fallbackIndex: 0 },
+  noneIndex: { head: 0, neck: 0, item: 0 },
+  itemNoneWeightBps: 4000,
 };
+// variants that are intentionally empty
+const EMPTY = new Set(["aura/0", "head/0", "neck/0", "item/0"]);
 
 const failures = [];
 const fail = (msg) => failures.push(msg);
@@ -56,9 +53,55 @@ function loadManifest() {
   }
 }
 
-async function checkFile(layer, index, size) {
+function checkManifest(m) {
+  if (m.size !== SIZE) fail(`manifest.size is ${m.size}, expected ${SIZE}`);
+  if (JSON.stringify(m.order) !== JSON.stringify(EXPECTED_ORDER)) {
+    fail(`manifest.order is ${JSON.stringify(m.order)}, expected ${JSON.stringify(EXPECTED_ORDER)}`);
+  }
+  for (const key of ["counts", "names"]) {
+    const keys = Object.keys(m[key] ?? {});
+    if (JSON.stringify(keys) !== JSON.stringify(EXPECTED_ORDER)) {
+      fail(`manifest.${key} keys are ${JSON.stringify(keys)}, expected the order ${JSON.stringify(EXPECTED_ORDER)}`);
+    }
+  }
+  for (const [layer, count] of Object.entries(EXPECTED_COUNTS)) {
+    if (m.counts?.[layer] !== count) fail(`manifest.counts.${layer} is ${m.counts?.[layer]}, expected ${count}`);
+    const names = m.names?.[layer];
+    if (!Array.isArray(names) || names.length !== count) fail(`manifest.names.${layer} must list ${count} names`);
+    else if (names.some((n) => typeof n !== "string" || n.trim() === "")) fail(`manifest.names.${layer} has an empty name`);
+    else if (new Set(names).size !== names.length) fail(`manifest.names.${layer} has duplicate names`);
+  }
+  if (JSON.stringify(m.rules) !== JSON.stringify(EXPECTED_RULES)) {
+    fail(`manifest.rules is ${JSON.stringify(m.rules)}, expected ${JSON.stringify(EXPECTED_RULES)}`);
+  }
+  for (const layer of ["aura", "head", "neck", "item"]) {
+    if (m.names?.[layer]?.[0] !== "None") fail(`${layer} 0 must be "None"`);
+  }
+  if (m.names?.background?.[8] !== "Aether") fail(`background 8 must be "Aether"`);
+  if (m.names?.shroud?.[7] !== "Gilded") fail(`shroud 7 must be "Gilded"`);
+}
+
+function checkStale(dir, label, ext) {
+  if (!existsSync(dir)) {
+    fail(`${label}: missing`);
+    return;
+  }
+  for (const entry of readdirSync(dir)) {
+    if (!(entry in EXPECTED_COUNTS)) {
+      fail(`${label}/${entry}: stale folder (not in the manifest)`);
+      continue;
+    }
+    const allowed = new Set(Array.from({ length: EXPECTED_COUNTS[entry] }, (_, i) => `${i}.${ext}`));
+    for (const file of readdirSync(join(dir, entry))) {
+      if (!allowed.has(file)) fail(`${label}/${entry}/${file}: unexpected file`);
+    }
+  }
+}
+
+async function checkFile(layer, index) {
   const rel = `web/public/layers/${layer}/${index}.png`;
   const file = join(LAYER_DIR, layer, `${index}.png`);
+  if (!existsSync(join(SVG_DIR, layer, `${index}.svg`))) fail(`art/svg/${layer}/${index}.svg: missing`);
   if (!existsSync(file)) {
     fail(`${rel}: missing`);
     return;
@@ -71,9 +114,7 @@ async function checkFile(layer, index, size) {
     return;
   }
   if (meta.format !== "png") fail(`${rel}: format is ${meta.format}, expected png`);
-  if (meta.width !== size || meta.height !== size) {
-    fail(`${rel}: ${meta.width}x${meta.height}, expected ${size}x${size}`);
-  }
+  if (meta.width !== SIZE || meta.height !== SIZE) fail(`${rel}: ${meta.width}x${meta.height}, expected ${SIZE}x${SIZE}`);
   if (meta.channels !== 4 || !meta.hasAlpha) {
     fail(`${rel}: ${meta.channels} channels (alpha: ${meta.hasAlpha}), expected RGBA`);
     return;
@@ -84,63 +125,33 @@ async function checkFile(layer, index, size) {
   let transparent = 0;
   for (let i = 3; i < data.length; i += 4) {
     if (data[i] === 255) opaque++;
-    if (data[i] === 0) transparent++;
+    else if (data[i] === 0) transparent++;
   }
   const total = data.length / 4;
+  const key = `${layer}/${index}`;
 
-  if (layer === "background" && opaque !== total) {
-    fail(`${rel}: background has ${total - opaque} non-opaque pixels`);
+  if (layer === "background") {
+    if (opaque !== total) fail(`${rel}: background has ${total - opaque} non-opaque pixels`);
+    return;
   }
-  if (layer === "aura" && index === 0 && transparent !== total) {
-    fail(`${rel}: aura 0 must be fully transparent (${total - transparent} visible pixels)`);
-  }
-  if (layer !== "background" && transparent === 0) {
-    fail(`${rel}: no transparent pixels`);
-  }
-  if (layer !== "background" && !(layer === "aura" && index === 0) && transparent === total) {
+  if (transparent === 0) fail(`${rel}: no transparent pixels`);
+  if (EMPTY.has(key)) {
+    if (transparent !== total) fail(`${rel}: ${key} must be fully transparent (${total - transparent} visible pixels)`);
+  } else if (transparent === total) {
     fail(`${rel}: layer is empty`);
   }
 }
 
 async function main() {
   const manifest = loadManifest();
-  if (manifest) {
-    if (manifest.size !== 48) fail(`manifest.size is ${manifest.size}, expected 48`);
-    if (JSON.stringify(manifest.order) !== JSON.stringify(EXPECTED_ORDER)) {
-      fail(`manifest.order is ${JSON.stringify(manifest.order)}, expected ${JSON.stringify(EXPECTED_ORDER)}`);
-    }
-    for (const [layer, count] of Object.entries(EXPECTED_COUNTS)) {
-      if (manifest.counts?.[layer] !== count) {
-        fail(`manifest.counts.${layer} is ${manifest.counts?.[layer]}, expected ${count}`);
-      }
-      const names = manifest.names?.[layer];
-      if (!Array.isArray(names) || names.length !== count) {
-        fail(`manifest.names.${layer} must list ${count} names`);
-      } else if (names.some((n) => typeof n !== "string" || n.trim() === "")) {
-        fail(`manifest.names.${layer} has an empty name`);
-      }
-    }
-    for (const key of ["counts", "names"]) {
-      const keys = Object.keys(manifest[key] ?? {});
-      if (JSON.stringify(keys) !== JSON.stringify(EXPECTED_ORDER)) {
-        fail(`manifest.${key} keys are ${JSON.stringify(keys)}, expected the order ${JSON.stringify(EXPECTED_ORDER)}`);
-      }
-    }
-    if (manifest.rules === undefined) {
-      fail("manifest.rules is missing");
-    } else if (JSON.stringify(manifest.rules) !== JSON.stringify(EXPECTED_RULES)) {
-      fail(`manifest.rules is ${JSON.stringify(manifest.rules)}, expected ${JSON.stringify(EXPECTED_RULES)}`);
-    }
-    if (manifest.names?.mouth?.[0] !== "Obol Coin") fail(`mouth 0 must be "Obol Coin"`);
-    if (manifest.names?.aura?.[0] !== "None") fail(`aura 0 must be "None"`);
-    if (manifest.names?.body?.[3] !== "Gold") fail(`body 3 must be "Gold"`);
-  }
+  if (manifest) checkManifest(manifest);
+  checkStale(LAYER_DIR, "web/public/layers", "png");
+  checkStale(SVG_DIR, "art/svg", "svg");
 
-  const size = 48;
   let files = 0;
   for (const [layer, count] of Object.entries(EXPECTED_COUNTS)) {
     for (let i = 0; i < count; i++) {
-      await checkFile(layer, i, size);
+      await checkFile(layer, i);
       files++;
     }
   }
@@ -151,7 +162,9 @@ async function main() {
     if (failures.length > 60) console.error(`  ... and ${failures.length - 60} more`);
     process.exit(1);
   }
-  console.log(`PASS: ${files} layer files across ${Object.keys(EXPECTED_COUNTS).length} layers are ${size}x${size} RGBA and match the manifest`);
+  console.log(
+    `PASS: ${files} layer files across ${EXPECTED_ORDER.length} layers are ${SIZE}x${SIZE} RGBA, have SVG sources and match the manifest`,
+  );
 }
 
 main().catch((err) => {

@@ -1,11 +1,16 @@
-// Composites sample Shades from the built layers into a preview sheet.
+// Composites sample Shades from the built layers.
 //
-//   node art/preview.mjs                 -> art/preview.png (24 seeded Shades, x8)
-//   node art/preview.mjs out.png 6 12 [seed] [cols] -> 6 Shades at x12 into out.png
-//   node art/preview.mjs --sheet out.png [scale] [layer] -> every variant (of one layer) on a base Shade
+//   node art/preview.mjs
+//       -> art/preview.png          6x4 grid of seeded Shades, 256 px tiles, every tier
+//       -> art/preview-avatars.png  24 Shades at 64 px with a circular avatar crop
+//   node art/preview.mjs --single out.png 0,1,0,0,1,0,0,0 [size]
+//       -> one Shade (indices in manifest order) at `size` px (default 1024)
+//   node art/preview.mjs --sheet out.png <layer> [size]
+//       -> every variant of one layer on a plain base Shade
 //
-// Combinations follow the trait rules used by the web app: aura index equals
-// the tier, and the Gold body (index 3) only appears for tier >= 3.
+// Combinations follow the manifest rules: aura and obol index equal the tier,
+// the Aether background only appears for Mythic, the Gilded shroud only for
+// tier >= 3, and the held item is None about 40% of the time.
 
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -15,43 +20,23 @@ import sharp from "sharp";
 const ART_DIR = dirname(fileURLToPath(import.meta.url));
 const LAYER_DIR = join(ART_DIR, "..", "web", "public", "layers");
 const manifest = JSON.parse(readFileSync(join(ART_DIR, "manifest.json"), "utf8"));
-const S = manifest.size;
-const BG = [7, 11, 24, 255]; // palette n0
+const { order, counts, rules } = manifest;
+const SHEET_BG = { r: 11, g: 16, b: 32, alpha: 1 }; // ink
 
-const cache = new Map();
-async function layer(name, i) {
-  const key = `${name}/${i}`;
-  if (!cache.has(key)) {
-    const { data } = await sharp(join(LAYER_DIR, name, `${i}.png`)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-    cache.set(key, data);
-  }
-  return cache.get(key);
+const layerPath = (name, i) => join(LAYER_DIR, name, `${i}.png`);
+
+/** Full-size composite of one trait set (indices keyed by layer name). */
+async function compose(traits, size = manifest.size) {
+  const [first, ...rest] = order.filter((n) => traits[n] != null);
+  const base = sharp(layerPath(first, traits[first]));
+  const buf = await base
+    .composite(rest.map((n) => ({ input: layerPath(n, traits[n]) })))
+    .png()
+    .toBuffer();
+  return size === manifest.size ? buf : sharp(buf).resize(size, size, { kernel: "lanczos3" }).png().toBuffer();
 }
 
-/** Integer source-over of src onto dst (both S*S RGBA). */
-function over(dst, src) {
-  for (let p = 0; p < dst.length; p += 4) {
-    const a = src[p + 3];
-    if (a === 0) continue;
-    const da = dst[p + 3];
-    const oa = a + Math.round((da * (255 - a)) / 255);
-    for (let k = 0; k < 3; k++) {
-      dst[p + k] = Math.round((src[p + k] * a + (dst[p + k] * da * (255 - a)) / 255) / oa);
-    }
-    dst[p + 3] = oa;
-  }
-}
-
-async function compose(traits) {
-  const out = new Uint8Array(S * S * 4);
-  for (const name of manifest.order) {
-    if (traits[name] == null) continue;
-    over(out, await layer(name, traits[name]));
-  }
-  return out;
-}
-
-/** mulberry32: small seeded PRNG so the preview is reproducible. */
+/** mulberry32: small seeded PRNG so the previews are reproducible. */
 function rng(seed) {
   let a = seed >>> 0;
   return () => {
@@ -63,92 +48,105 @@ function rng(seed) {
   };
 }
 
-function randomTraits(rand, tier) {
+/** One seeded trait set for a tier, applying the manifest rules. */
+function traitsFor(rand, tier) {
   const pick = (n) => Math.floor(rand() * n);
-  const bodies = tier >= 3 ? [0, 1, 2, 3, 4] : [0, 1, 2, 4];
-  return {
-    background: pick(manifest.counts.background),
+  const bgRule = rules.background;
+  let background;
+  if (tier >= bgRule.aetherMinTier && rand() < 0.6) background = bgRule.aetherIndex;
+  else {
+    // rare scenes are drawn less often than flat fields
+    background = rand() < 0.2 ? bgRule.rareSceneIndices[pick(bgRule.rareSceneIndices.length)] : pick(6);
+  }
+  const sh = rules.shroud;
+  let shroud = pick(counts.shroud);
+  if (tier >= sh.gildedMinTier && rand() < 0.35) shroud = sh.gildedIndex;
+  if (shroud === sh.gildedIndex && tier < sh.gildedMinTier) shroud = sh.fallbackIndex;
+  const optional = (layer, noneBps) =>
+    rand() * 10000 < noneBps ? rules.noneIndex[layer] : 1 + pick(counts[layer] - 1);
+  const t = {
+    background,
     aura: tier,
-    body: bodies[pick(bodies.length)],
-    outfit: pick(manifest.counts.outfit),
-    eyes: pick(manifest.counts.eyes),
-    mouth: pick(manifest.counts.mouth),
-    head: pick(manifest.counts.head),
-    item: pick(manifest.counts.item),
+    shroud,
+    eyes: pick(counts.eyes),
+    obol: tier,
+    head: optional("head", 2500),
+    neck: optional("neck", 3500),
+    item: optional("item", rules.itemNoneWeightBps),
   };
+  // keep at most four visible traits beyond the Shade itself
+  // (background, aura, and two of head / neck / item)
+  if (t.head && t.neck && t.item) t.neck = rules.noneIndex.neck;
+  return t;
 }
 
-/** Lays tiles (S*S RGBA) out on a grid, scaled up with nearest neighbour. */
-async function sheet(tiles, cols, scale, file) {
-  const gap = 2 * scale;
+async function grid(tiles, cols, tile, gap, file, circle = false) {
   const rows = Math.ceil(tiles.length / cols);
-  const tw = S * scale;
-  const W = cols * tw + (cols + 1) * gap;
-  const H = rows * tw + (rows + 1) * gap;
-  const img = new Uint8Array(W * H * 4);
-  for (let p = 0; p < img.length; p += 4) img.set(BG, p);
-  tiles.forEach((tile, n) => {
-    if (!tile) return;
-    const ox = gap + (n % cols) * (tw + gap);
-    const oy = gap + Math.floor(n / cols) * (tw + gap);
-    for (let y = 0; y < tw; y++) {
-      for (let x = 0; x < tw; x++) {
-        const s = (Math.floor(y / scale) * S + Math.floor(x / scale)) * 4;
-        const d = ((oy + y) * W + ox + x) * 4;
-        const a = tile[s + 3];
-        // transparent tile pixels show a dim checker so empty layers are visible
-        if (a === 0) {
-          const c = ((x >> 3) + (y >> 3)) & 1 ? 22 : 16;
-          img.set([c, c, c + 8, 255], d);
-        } else {
-          img.set([tile[s], tile[s + 1], tile[s + 2], 255], d);
-        }
-      }
-    }
-  });
-  await sharp(Buffer.from(img), { raw: { width: W, height: H, channels: 4 } })
+  const W = cols * tile + (cols + 1) * gap;
+  const H = rows * tile + (rows + 1) * gap;
+  const mask = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${tile}" height="${tile}"><circle cx="${tile / 2}" cy="${tile / 2}" r="${tile / 2}" fill="#fff"/></svg>`,
+  );
+  const inputs = [];
+  for (let n = 0; n < tiles.length; n++) {
+    let input = tiles[n];
+    if (circle) input = await sharp(input).composite([{ input: mask, blend: "dest-in" }]).png().toBuffer();
+    inputs.push({ input, left: gap + (n % cols) * (tile + gap), top: gap + Math.floor(n / cols) * (tile + gap) });
+  }
+  await sharp({ create: { width: W, height: H, channels: 4, background: SHEET_BG } })
+    .composite(inputs)
     .png({ compressionLevel: 9, adaptiveFiltering: false })
     .toFile(file);
-  return { W, H };
+  return `${W}x${H}`;
 }
 
 async function main() {
   const args = process.argv.slice(2);
-  if (args[0] === "--sheet") {
-    const file = resolve(args[1] ?? join(ART_DIR, "layers-sheet.png"));
-    const scale = Number(args[2] ?? 6);
-    const only = args[3];
-    const base = { background: 1, aura: 0, body: 0, outfit: 0, eyes: 0, mouth: 0, head: null, item: null };
-    const tiles = [];
-    const cols = only ? 3 : 6;
-    for (const name of manifest.order) {
-      if (only && name !== only) continue;
-      for (let i = 0; i < manifest.counts[name]; i++) {
-        const t = { ...base, [name]: i };
-        if (name === "aura") t.background = 0;
-        tiles.push(await compose(t));
-      }
-      while (tiles.length % cols) tiles.push(null);
-    }
-    const { W, H } = await sheet(tiles, cols, scale, file);
-    console.log(`wrote ${file} (${W}x${H})`);
+
+  if (args[0] === "--single") {
+    const file = resolve(args[1]);
+    const idx = args[2].split(",").map((v) => (v === "" || v === "-" ? null : Number(v)));
+    const traits = Object.fromEntries(order.map((n, i) => [n, idx[i] ?? null]));
+    for (const n of ["head", "neck", "item"]) if (traits[n] === 0) traits[n] = null;
+    if (traits.aura === 0) traits.aura = null;
+    await sharp(await compose(traits, Number(args[3] ?? manifest.size))).toFile(file);
+    console.log(`wrote ${file}`);
     return;
   }
 
-  const file = resolve(args[0] ?? join(ART_DIR, "preview.png"));
-  const count = Number(args[1] ?? 24);
-  const scale = Number(args[2] ?? 8);
-  const seed = Number(args[3] ?? 0x5ade);
-  const rand = rng(seed);
-  // one of every tier per row of five, the rest of the traits seeded-random
-  const tiles = [];
-  for (let n = 0; n < count; n++) {
-    const tier = n % 5 === 4 ? 4 : n % 5;
-    tiles.push(await compose(randomTraits(rand, tier)));
+  if (args[0] === "--sheet") {
+    const file = resolve(args[1]);
+    const layer = args[2];
+    const size = Number(args[3] ?? 256);
+    const base = { background: 0, aura: null, shroud: 0, eyes: 0, obol: 3, head: null, neck: null, item: null };
+    const tiles = [];
+    for (let i = 0; i < counts[layer]; i++) {
+      const t = { ...base, [layer]: i };
+      for (const n of ["head", "neck", "item", "aura"]) if (t[n] === 0) t[n] = null;
+      tiles.push(await compose(t, size));
+    }
+    console.log(`wrote ${file} (${await grid(tiles, Math.min(6, tiles.length), size, 8, file)})`);
+    return;
   }
-  const cols = Number(args[4] ?? (count >= 24 ? 6 : Math.min(count, 6)));
-  const { W, H } = await sheet(tiles, cols, scale, file);
-  console.log(`wrote ${file} (${W}x${H}, ${count} Shades, seed ${seed})`);
+
+  const seed = Number(args[0] ?? 0x5ade);
+  const rand = rng(seed);
+  // tiers cycle so every row shows the full ladder at least once
+  const tiers = [0, 1, 2, 3, 4, 0, 1, 0, 2, 3, 1, 4, 0, 2, 1, 4, 3, 0, 1, 2, 0, 3, 4, 1];
+  // eyes step through every variant so the sheet shows the whole range
+  const sets = tiers.map((t, n) => ({ ...traitsFor(rand, t), eyes: (n * 7) % counts.eyes }));
+
+  const big = [];
+  const small = [];
+  for (const t of sets) {
+    const full = await compose(t);
+    big.push(await sharp(full).resize(256, 256, { kernel: "lanczos3" }).png().toBuffer());
+    small.push(await sharp(full).resize(64, 64, { kernel: "lanczos3" }).png().toBuffer());
+  }
+  const out = join(ART_DIR, "preview.png");
+  console.log(`wrote ${out} (${await grid(big, 6, 256, 12, out)}, seed ${seed})`);
+  const outA = join(ART_DIR, "preview-avatars.png");
+  console.log(`wrote ${outA} (${await grid(small, 6, 64, 16, outA, true)})`);
 }
 
 main().catch((err) => {
