@@ -75,12 +75,12 @@ The owner agreed on the "Broker NFT + Gacha" concept in the style of StonkBroker
 ### 5.1 Summon (commit-reveal)
 - **Price:** 1 HYPE per summon, at most 10 per transaction. The price can only be changed by the owner before the first summon.
 - **Supply:** at most **3,333 Shades**. Once sold out, summon closes.
-- **Step 1, `commit(count)`:** the user pays `count × price`. The contract stores a commit containing the user, the count, and a target block (current L2 block + 2).
+- **Step 1, `commit(count, minMaxTier)`:** the user pays `count × price`. The contract stores a commit containing the user, the count, its `maxTier` (see below) and a target block (current L2 block + 2). `minMaxTier` is the lowest tier cap the user accepts, normally the one the UI showed: if other commits land first and the cap drops below it, the commit reverts with `MaxTierBelowMinimum` instead of summoning at a worse cap.
 - **Step 2, `reveal(commitId)`:** callable by anyone once the target block has passed. The random seed is computed from `keccak256(arbBlockHash(target), commitId, user, i)`. That seed determines tier and traits.
 - **Expiry:** if the reveal does not happen within 256 blocks, the block hash is lost. In that case every Shade from that commit **automatically becomes Common**. **There is no refund**, because a refund would let people cancel a bad result.
 - **Keeper bot:** 256 L2 blocks is only about 1 minute when the chain is busy, so do not rely only on the user's browser tab to perform the reveal. The solution is a small script (Node + viem, running on a VPS or Railway) that:
-  - watches for `Committed` events,
-  - calls `reveal` as soon as the target block has passed,
+  - finds unrevealed commits by walking commit ids `1..commitCount` (events are only a fast path),
+  - reveals every due commit at once, most urgent first, with locally managed nonces,
   - when the chain is quiet (no new blocks), sends an empty transaction so that the target block appears.
 
   The keeper **cannot** influence the outcome, because the seed comes from the block hash, not from the keeper.
@@ -107,7 +107,12 @@ The owner agreed on the "Broker NFT + Gacha" concept in the style of StonkBroker
 - **Initial Reserve capital (real HYPE, amount decided by the owner):**
   - About 75 HYPE is enough for roughly 10 concurrent batches that can still hit Mythic.
   - With less capital, high tiers will more often be "unavailable".
-- **Sale closing:** `closeSale()` can be called by the owner after all 3,333 Shades are gone, or by anyone after **30 days** without a summon. It closes summon and moves the Free Reserve (including the initial capital) to the Harvest Pool. This is the only way funds leave the Reserve, and all of it lands with holders, not the owner.
+- **Sale closing:** anyone can call `closeSale()`:
+  - once all 3,333 Shades are minted;
+  - once the current wave still has room and nobody has summoned for **30 days**;
+  - once the current wave is full and nobody has summoned for **90 days** (so a sale whose next wave never opens still ends).
+
+  Nothing can close the sale before the first summon. Closing ends summon and moves the Free Reserve (including the initial capital) to the Harvest Pool. This is the only way funds leave the Reserve other than reveals, and all of it lands with holders, not the owner. None of these paths needs the owner.
 
 ### 5.2 Shade wallet (ERC-6551, locked)
 - The standard ERC-6551 registry. If it is not yet on Elysium, deploy it at the canonical address.
@@ -131,7 +136,7 @@ The owner agreed on the "Broker NFT + Gacha" concept in the style of StonkBroker
 - The **Shade value** displayed anywhere = wallet balance + pending.
 - **Socket for the token:** `setBooster(address)` is set by the owner **once**. The booster contract may call `setBoost(tokenId, bps)`, which settles first and then changes the weight. Effective weight = tier weight × bps / 10,000. Default 10,000.
 - **Booster limits**, so the owner cannot drain the Pool through a booster:
-  - `bps` is at most **30,000** (3×), checked inside HarvestPool.
+  - `bps` is between **10,000** and **30,000** (1× to 3×), checked inside HarvestPool. A booster can only raise a Shade's weight, never cut it to shift rewards to other holders.
   - The booster address must be a **contract**, not an EOA.
   - The booster only becomes active **48 hours** after it is set, and this is announced through an event so holders have time to see it.
 
@@ -143,13 +148,18 @@ The owner agreed on the "Broker NFT + Gacha" concept in the style of StonkBroker
 
 ### 5.5 Admin
 The owner (an EOA at first, a multisig later) may only:
-- pause/unpause summon,
+- pause summon or harvest, each pause lasting at most **7 days** (it lifts itself; it cannot be extended while running, only started again after it ends), and unpause early,
 - set the price before the first summon,
-- withdraw the **Treasury** balance,
+- raise `waveCap`,
+- seed the Reserve,
 - set the booster once,
 - set the metadata base URI.
 
+`withdrawTreasury()` is callable by anyone and always pays the immutable Treasury address.
+
 There is no function of any kind to withdraw funds from the Reserve, the Pool, or a Shade wallet.
+
+Ownership of the NFT, the Pool and the Urn moves in two steps (`transferOwnership` then `acceptOwnership` by the new owner), and `renounceOwnership` always reverts. A lost or wrong owner address therefore cannot freeze funds: closing the sale, paying the Treasury and the end of a pause all work without the owner.
 
 ERC-2981 royalty of **5%** goes to the Treasury.
 
@@ -168,7 +178,8 @@ ERC-2981 royalty of **5%** goes to the Treasury.
 - Escrow + Free always equals the Reserve balance, and is never negative.
 - `maxTier` is locked at commit time, so reveal order does not change the outcome.
 - `closeSale` can only be called under its conditions, and Escrow still in flight stays safe.
-- The booster cannot exceed 3×, cannot be an EOA, and is not active before 48 hours.
+- The booster cannot go below 1× or above 3×, cannot be an EOA, and is not active before 48 hours.
+- Every fund path keeps working with the owner gone; pauses expire after 7 days.
 - An expired commit becomes Common, not a refund.
 - A Shade wallet cannot be drained except through Ascend.
 - The owner cannot withdraw the Reserve or the Pool.
@@ -251,6 +262,17 @@ Summon, the locked wallet, Harvest, and Ascend **must not** be cut.
 - **Gacha falls into gambling territory.** For the MVP: a disclaimer, plus a checkbox "I am 18+ and not from a restricted region" before the first summon. There is no geo-IP blocking yet. These rules must be reviewed again before mainnet.
 - **An Anvil fork does not run the `ArbSys` precompile exactly like the real chain.** `arbBlockNumber` and `arbBlockHash` are checked with read-only `eth_call`s against the mainnet RPC. In local tests, `ArbSys` is mocked.
 
+## 10a. Randomness and known limitations
+
+Genesis keeps approach A: each Shade's seed is `keccak256(arbBlockHash(target), commitId, user, i)`, where `target` is the L2 block two blocks after the commit. This is the best randomness available on Elysium today (there is no VRF or oracle), but it is not unpredictable to everyone:
+
+- **The sequencer can see outcomes.** The Elysium sequencer orders transactions and produces blocks, so it knows a target block's hash before anyone else and could in principle choose which transactions go into that block. Users must trust the sequencer not to do this.
+- **A sophisticated actor can try to grind on a quiet chain.** When Elysium is quiet, blocks are produced on demand. Someone running their own node could compute the outcome of a commit as soon as its target block exists and try to influence what ends up in that block (for example by submitting or withholding their own transactions at the right moment). This takes infrastructure and timing that ordinary users do not have, and it only shifts odds within the tier cap locked at commit.
+- **Late reveals are all Common.** After 256 blocks the hash is no longer readable and every Shade of that commit is Common. The keeper reveals well inside this window; anyone can reveal too.
+- **Exposure is limited by the wave cap.** The Genesis wave is capped at **333 Shades**, at most 5 per transaction, and each commit's best tier is capped by what the free Reserve can cover. This bounds how much value any grinding strategy could extract before the design is reviewed again.
+
+These limits are disclosed in the README and must be published on the site before launch. Raising `waveCap` past Genesis waits for an independent review (§12).
+
 ## 11. Left to the builder
 
 - Repo structure and file names.
@@ -266,7 +288,7 @@ The owner decided to deploy straight to mainnet. For that reason the contracts c
 **Safeguards in the contracts:**
 - **Cap per wave.** The owner sets `waveCap`, the limit on how many Shades can be summoned. The first wave is **333 Shades** ("Genesis"). The cap can only be raised, never lowered, and never goes past 3,333.
 - **Per-transaction limit** during the Genesis phase: at most **5 summons per tx**.
-- **Emergency pause** for summon and harvest. Ascend can **never** be paused, so holders can always exit with their funds.
+- **Emergency pause** for summon and harvest, lifting itself after at most 7 days. Reveal, settle and Ascend can **never** be paused, so holders can always exit with their funds.
 - **The owner still has no function** to withdraw the Reserve, the Pool, or the contents of a Shade wallet.
 
 **Before deploy:**
