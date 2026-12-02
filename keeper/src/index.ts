@@ -10,10 +10,10 @@ import {
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { ARBSYS_ADDRESS, arbSysAbi, poolAbi, urnAbi } from "./abi";
-import { shouldHarvest, shouldPoke, shouldReveal } from "./logic";
+import { halveChunk, isQuietHarvestError, isRangeLimitError, shouldHarvest, shouldPoke, shouldReveal } from "./logic";
 
 const POLL_MS = 3_000;
-const SCAN_CHUNK = 5_000n;
+const DEFAULT_LOG_CHUNK = 5_000n;
 const DEFAULT_LOOKBACK = 100_000n;
 
 function need(name: string): string {
@@ -24,6 +24,14 @@ function need(name: string): string {
 
 const log = (msg: string) => console.log(`${new Date().toISOString()} ${msg}`);
 const errMsg = (e: unknown) => (e instanceof Error ? e.message.split("\n")[0] : String(e));
+/** Full text of an error and its causes, for matching revert names. */
+function errText(e: unknown): string {
+  const parts: string[] = [];
+  for (let cur: any = e, i = 0; cur && i < 6; cur = cur.cause, i++) {
+    parts.push(String(cur.name ?? ""), String(cur.shortMessage ?? ""), String(cur.message ?? ""), String(cur.data?.errorName ?? ""));
+  }
+  return parts.join(" ");
+}
 
 async function main() {
   const rpcUrl = need("RPC_URL");
@@ -68,18 +76,30 @@ async function main() {
       : 0n;
   let scanned = startFrom - 1n;
 
+  let chunk = process.env.LOG_CHUNK ? BigInt(process.env.LOG_CHUNK) : DEFAULT_LOG_CHUNK;
+
   async function scan() {
     const latest = await pub.getBlockNumber();
     while (scanned < latest) {
       const from = scanned + 1n;
-      const to = from + SCAN_CHUNK - 1n < latest ? from + SCAN_CHUNK - 1n : latest;
-      const [committed, revealed] = await Promise.all([
-        pub.getContractEvents({ address: dep.urn, abi: urnAbi, eventName: "Committed", fromBlock: from, toBlock: to }),
-        pub.getContractEvents({ address: dep.urn, abi: urnAbi, eventName: "Revealed", fromBlock: from, toBlock: to }),
-      ]);
-      for (const l of committed) pending.set(l.args.id!, l.args.target!);
-      for (const l of revealed) pending.delete(l.args.id!);
-      scanned = to;
+      const to = from + chunk - 1n < latest ? from + chunk - 1n : latest;
+      try {
+        const [committed, revealed] = await Promise.all([
+          pub.getContractEvents({ address: dep.urn, abi: urnAbi, eventName: "Committed", fromBlock: from, toBlock: to }),
+          pub.getContractEvents({ address: dep.urn, abi: urnAbi, eventName: "Revealed", fromBlock: from, toBlock: to }),
+        ]);
+        for (const l of committed) pending.set(l.args.id!, l.args.target!);
+        for (const l of revealed) pending.delete(l.args.id!);
+        scanned = to;
+      } catch (e) {
+        const next = halveChunk(chunk);
+        if (next < chunk && isRangeLimitError(errText(e))) {
+          log(`getLogs range rejected, chunk ${chunk} -> ${next}`);
+          chunk = next;
+          continue;
+        }
+        throw e;
+      }
     }
   }
 
@@ -111,7 +131,11 @@ async function main() {
   let lastBlockAt = Date.now();
 
   async function tick() {
-    await scan();
+    try {
+      await scan();
+    } catch (e) {
+      log(`log scan failed (continuing with ${pending.size} known pending): ${errMsg(e)}`);
+    }
     const blk = await arbBlock();
     if (blk !== lastBlock) {
       lastBlock = blk;
@@ -146,19 +170,25 @@ async function main() {
     if (shouldHarvest(last, block.timestamp)) {
       // With no weight harvest() is a no-op that never sets lastHarvest; don't burn gas on it.
       const weight = await pub.readContract({ address: dep.pool, abi: poolAbi, functionName: "totalWeight" });
+      if (weight === 0n) return;
+      let request;
       try {
-        if (weight === 0n) throw new Error("no weight");
-        const { request } = await pub.simulateContract({
+        ({ request } = await pub.simulateContract({
           account,
           address: dep.pool,
           abi: poolAbi,
           functionName: "harvest",
-        });
+        }));
+      } catch (e) {
+        if (!isQuietHarvestError(errText(e))) log(`harvest simulation failed: ${errMsg(e)}`);
+        return;
+      }
+      try {
         const hash = await wallet.writeContract(request);
         await pub.waitForTransactionReceipt({ hash });
         log(`harvest tx=${hash}`);
-      } catch {
-        // TooSoon / NothingToHarvest / no weight: nothing to do yet.
+      } catch (e) {
+        log(`harvest failed: ${errMsg(e)}`);
       }
     }
   }

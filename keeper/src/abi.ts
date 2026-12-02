@@ -15,4 +15,6 @@ export const poolAbi = parseAbi([
   "function harvest()",
   "function lastHarvest() view returns (uint256)",
   "function totalWeight() view returns (uint256)",
+  "error TooSoon()",
+  "error NothingToHarvest()",
 ]);

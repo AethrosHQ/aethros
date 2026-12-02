@@ -14,6 +14,7 @@ Copy `.env.example` to `.env` (never commit it) or export the variables:
 | `KEEPER_PK` | funded key of the keeper account |
 | `NETWORK` | reads `deployments/<NETWORK>.json`; the RPC chain id must match its `chainId` |
 | `START_BLOCK` | optional first block to scan for `Committed` logs (default: head - 100000) |
+| `LOG_CHUNK` | optional getLogs block span (default 5000; halved automatically on range-limit errors, floor 100) |
 
 ```
 npm install
