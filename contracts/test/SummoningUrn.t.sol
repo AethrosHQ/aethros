@@ -189,7 +189,7 @@ contract SummoningUrnTest is Test {
         _commit(alice, 5);
         assertEq(urn.reserved(), 5);
 
-        urn.setWaveCap(334);
+        urn.setWaveCap(666);
         assertEq(urn.maxPerTx(), 10);
         _commit(alice, 10);
 
@@ -216,7 +216,7 @@ contract SummoningUrnTest is Test {
         vm.expectRevert(SummoningUrn.WaveCapExceeded.selector);
         urn.commit{value: 1 ether}(1, 0);
 
-        urn.setWaveCap(334);
+        urn.setWaveCap(666);
         _commit(alice, 1);
         assertEq(urn.reserved(), 334);
     }
@@ -237,10 +237,54 @@ contract SummoningUrnTest is Test {
         assertEq(urn.waveCap(), 1000);
         vm.expectRevert(SummoningUrn.InvalidWaveCap.selector);
         urn.setWaveCap(999);
+        vm.expectRevert(SummoningUrn.InvalidWaveCap.selector);
+        urn.setWaveCap(1000);
         urn.setWaveCap(3333);
         assertEq(urn.waveCap(), 3333);
         vm.expectRevert(SummoningUrn.InvalidWaveCap.selector);
         urn.setWaveCap(3333);
+    }
+
+    function test_waveStepTooSmallReverts() public {
+        vm.expectRevert(SummoningUrn.WaveStepTooSmall.selector);
+        urn.setWaveCap(334);
+        vm.expectRevert(SummoningUrn.WaveStepTooSmall.selector);
+        urn.setWaveCap(333 + 332);
+        assertEq(urn.waveCap(), 333);
+    }
+
+    function test_waveStepExactMinimumWorks() public {
+        assertEq(urn.MIN_WAVE_STEP(), 333);
+        urn.setWaveCap(333 + 333);
+        assertEq(urn.waveCap(), 666);
+        vm.expectRevert(SummoningUrn.WaveStepTooSmall.selector);
+        urn.setWaveCap(666 + 332);
+        urn.setWaveCap(666 + 333);
+        assertEq(urn.waveCap(), 999);
+    }
+
+    function test_waveJumpToMaxWithSmallGap() public {
+        urn.setWaveCap(3001);
+        // Only 332 below the maximum, still allowed because it is MAX_SUPPLY.
+        vm.expectRevert(SummoningUrn.InvalidWaveCap.selector);
+        urn.setWaveCap(3001);
+        urn.setWaveCap(3333);
+        assertEq(urn.waveCap(), 3333);
+    }
+
+    function testFuzz_waveJumpToMaxFromAnyCap(uint16 start) public {
+        start = uint16(bound(start, 333, 3332));
+        if (start != 333) {
+            if (start < 666) start = 666;
+            urn.setWaveCap(start);
+        }
+        urn.setWaveCap(3333);
+        assertEq(urn.waveCap(), 3333);
+    }
+
+    function test_waveJumpToMaxFromGenesis() public {
+        urn.setWaveCap(3333);
+        assertEq(urn.waveCap(), 3333);
     }
 
     // --------------------------------------------------------------- reveal
@@ -899,7 +943,7 @@ contract SummoningUrnTest is Test {
         urn.currentMaxTier(6);
         assertEq(urn.currentMaxTier(5), RARE);
 
-        urn.setWaveCap(334);
+        urn.setWaveCap(666);
         assertEq(urn.currentMaxTier(10), RARE);
         vm.expectRevert(SummoningUrn.InvalidCount.selector);
         urn.currentMaxTier(11);
@@ -957,7 +1001,7 @@ contract SummoningUrnTest is Test {
             "acceptOwnership()"
         ];
         // Read-only externals.
-        string[21] memory views = [
+        string[22] memory views = [
             "nft()",
             "pool()",
             "treasury()",
@@ -978,7 +1022,8 @@ contract SummoningUrnTest is Test {
             "pendingOwner()",
             "paused()",
             "pausedUntil()",
-            "lastPauseStart()"
+            "lastPauseStart()",
+            "MIN_WAVE_STEP()"
         ];
 
         assertEq(keys.length, mutating.length + views.length, "unexpected selector count");

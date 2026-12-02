@@ -1278,6 +1278,11 @@ export const summoningUrnAbi = [
   },
   {
     "type": "error",
+    "name": "WaveStepTooSmall",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "WrongPayment",
     "inputs": []
   },

@@ -49,6 +49,11 @@ only after the owner has confirmed the amount.
 - [ ] The randomness disclosure (README, "Randomness and known limitations"; DESIGN.md §10a) is published on the site before the first summon: the sequencer can see outcomes, a sophisticated actor could try to grind on a quiet chain, and the Genesis cap of 333 limits exposure.
 - [ ] The age and region gate and the "unaudited" notice are live.
 
+## Operating notes
+
+- [ ] After any pause the owner cannot pause again for 8 days (7 days maximum pause plus 1 unpaused day), so only pause for real emergencies.
+- [ ] Waves open in steps of at least 333, or straight to 3,333. `setWaveCap` with a smaller step reverts with `WaveStepTooSmall`.
+
 ## After Genesis
 
 - [ ] An independent review or audit happens before `waveCap` is raised past 333.

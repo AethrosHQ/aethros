@@ -37,6 +37,8 @@ contract SummoningUrn is Ownable2Step, ExpiringPause, ReentrancyGuard {
     uint256 internal constant HASH_WINDOW = 256;
     uint256 internal constant SALE_TIMEOUT = 30 days;
     uint256 internal constant FULL_WAVE_TIMEOUT = 90 days;
+    /// @notice Smallest allowed wave increase, unless the new cap is MAX_SUPPLY.
+    uint16 public constant MIN_WAVE_STEP = 333;
 
     struct Commit {
         address user;
@@ -80,6 +82,7 @@ contract SummoningUrn is Ownable2Step, ExpiringPause, ReentrancyGuard {
     error InvalidPrice();
     error AlreadyStarted();
     error InvalidWaveCap();
+    error WaveStepTooSmall();
     error InvalidCount();
     error WrongPayment();
     error WaveCapExceeded();
@@ -199,7 +202,8 @@ contract SummoningUrn is Ownable2Step, ExpiringPause, ReentrancyGuard {
     ///         - once the current wave still has room but nobody has committed for 30 days (idle);
     ///         - once the current wave is full and nobody has committed for 90 days, so a sale whose
     ///           next wave is never opened (for example because the owner is gone) still ends.
-    ///         Opening a new wave (`setWaveCap`) restarts both timers. Nothing can close the sale before
+    ///         Opening a new wave (`setWaveCap`) restarts both timers; waves grow by at least 333 (or jump to
+    ///         3,333), so this can happen only a handful of times. Nothing can close the sale before
     ///         the first commit.
     ///         Escrow stays so pending commits can still be revealed.
     function closeSale() external nonReentrant {
@@ -241,8 +245,12 @@ contract SummoningUrn is Ownable2Step, ExpiringPause, ReentrancyGuard {
         price = newPrice;
     }
 
+    /// @notice Raises the wave cap. It must grow, stay within 3,333, and either jump by at least
+    ///         `MIN_WAVE_STEP` (333) or go straight to 3,333. Every raise restarts the idle timers, so
+    ///         the minimum step bounds how often an owner can keep a quiet sale open (about 9 times).
     function setWaveCap(uint16 cap) external onlyOwner {
         if (cap <= waveCap || cap > MAX_SUPPLY) revert InvalidWaveCap();
+        if (cap != MAX_SUPPLY && cap < uint256(waveCap) + MIN_WAVE_STEP) revert WaveStepTooSmall();
         waveCap = cap;
         // A new wave restarts the idle timers, so it cannot be closed the moment it opens. Before the
         // first commit the timer stays 0, which keeps every close path shut.

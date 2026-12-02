@@ -112,6 +112,8 @@ The owner agreed on the "Broker NFT + Gacha" concept in the style of StonkBroker
   - once the current wave still has room and nobody has summoned for **30 days**;
   - once the current wave is full and nobody has summoned for **90 days** (so a sale whose next wave never opens still ends).
 
+  Opening a new wave restarts both timers. To stop an owner from keeping a quiet sale open indefinitely with tiny raises, `waveCap` can only grow by at least **333** at a time (or jump straight to 3,333), so the timers can be refreshed at most about 9 times.
+
   Nothing can close the sale before the first summon. Closing ends summon and moves the Free Reserve (including the initial capital) to the Harvest Pool. This is the only way funds leave the Reserve other than reveals, and all of it lands with holders, not the owner. None of these paths needs the owner.
 
 ### 5.2 Shade wallet (ERC-6551, locked)
@@ -286,7 +288,7 @@ These limits are disclosed in the README and must be published on the site befor
 The owner decided to deploy straight to mainnet. For that reason the contracts carry extra safeguards.
 
 **Safeguards in the contracts:**
-- **Cap per wave.** The owner sets `waveCap`, the limit on how many Shades can be summoned. The first wave is **333 Shades** ("Genesis"). The cap can only be raised, never lowered, and never goes past 3,333.
+- **Cap per wave.** The owner sets `waveCap`, the limit on how many Shades can be summoned. The first wave is **333 Shades** ("Genesis"). The cap can only be raised, never lowered, and never goes past 3,333. Each raise must be at least **333** (`MIN_WAVE_STEP`) or go straight to 3,333. This bounds how often a new wave can restart the sale-close timers.
 - **Per-transaction limit** during the Genesis phase: at most **5 summons per tx**.
 - **Emergency pause** for summon and harvest, lifting itself after at most 7 days, with at least 1 unpaused day between two pauses. Reveal, settle and Ascend can **never** be paused, so holders can always exit with their funds.
 - **The owner still has no function** to withdraw the Reserve, the Pool, or the contents of a Shade wallet.
