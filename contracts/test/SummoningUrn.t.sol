@@ -763,12 +763,47 @@ contract SummoningUrnTest is Test {
         assertFalse(urn.paused());
         _commit(alice, 1);
 
-        // A new pause after expiry is allowed and again lasts at most 7 days.
+        // A new pause is allowed once the 8-day cooldown has passed and again lasts at most 7 days.
+        vm.warp(t0 + 8 days);
         urn.pause();
-        assertEq(urn.pausedUntil(), t0 + 14 days);
-        vm.warp(t0 + 14 days);
+        assertEq(urn.pausedUntil(), t0 + 15 days);
+        vm.warp(t0 + 15 days);
         assertFalse(urn.paused());
         _commit(alice, 1);
+    }
+
+    function test_repauseAtExpiryReverts() public {
+        uint256 t0 = block.timestamp;
+        urn.pause();
+        vm.warp(t0 + 7 days);
+        assertFalse(urn.paused());
+        vm.expectRevert(ExpiringPause.PauseCooldown.selector);
+        urn.pause();
+
+        // The unpaused window lasts a full day.
+        vm.warp(t0 + 8 days - 1);
+        vm.expectRevert(ExpiringPause.PauseCooldown.selector);
+        urn.pause();
+        _commit(alice, 1);
+    }
+
+    function test_unpauseThenPauseSameBlockReverts() public {
+        urn.pause();
+        urn.unpause();
+        vm.expectRevert(ExpiringPause.PauseCooldown.selector);
+        urn.pause();
+        assertFalse(urn.paused());
+        _commit(alice, 1);
+    }
+
+    function test_pauseAfterCooldownWorks() public {
+        uint256 t0 = block.timestamp;
+        urn.pause();
+        urn.unpause();
+        vm.warp(t0 + 8 days);
+        urn.pause();
+        assertEq(urn.lastPauseStart(), t0 + 8 days);
+        assertEq(urn.pausedUntil(), t0 + 15 days);
     }
 
     function test_pauseExpiresWithoutOwner() public {
@@ -922,7 +957,7 @@ contract SummoningUrnTest is Test {
             "acceptOwnership()"
         ];
         // Read-only externals.
-        string[20] memory views = [
+        string[21] memory views = [
             "nft()",
             "pool()",
             "treasury()",
@@ -942,7 +977,8 @@ contract SummoningUrnTest is Test {
             "owner()",
             "pendingOwner()",
             "paused()",
-            "pausedUntil()"
+            "pausedUntil()",
+            "lastPauseStart()"
         ];
 
         assertEq(keys.length, mutating.length + views.length, "unexpected selector count");

@@ -258,10 +258,15 @@ contract Handler is Test {
     function pause(uint8 which) external {
         if (ownerLost) return;
         vm.startPrank(urnOwner);
-        if (which % 2 == 0 && !urn.paused()) urn.pause();
-        if (which % 3 == 0 && !pool.paused()) pool.pause();
+        if (which % 2 == 0 && !urn.paused() && _canPause(urn.lastPauseStart())) urn.pause();
+        if (which % 3 == 0 && !pool.paused() && _canPause(pool.lastPauseStart())) pool.pause();
         vm.stopPrank();
         nPause++;
+    }
+
+    /// @dev Mirrors the 8-day pause cooldown so the handler never triggers a revert.
+    function _canPause(uint256 lastStart) internal view returns (bool) {
+        return lastStart == 0 || block.timestamp >= lastStart + 8 days;
     }
 
     /// @dev Rare: the owner key is lost (ownership moved to an address nobody controls). Every

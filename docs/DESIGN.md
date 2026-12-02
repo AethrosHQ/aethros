@@ -148,7 +148,7 @@ The owner agreed on the "Broker NFT + Gacha" concept in the style of StonkBroker
 
 ### 5.5 Admin
 The owner (an EOA at first, a multisig later) may only:
-- pause summon or harvest, each pause lasting at most **7 days** (it lifts itself; it cannot be extended while running, only started again after it ends), and unpause early,
+- pause summon or harvest, each pause lasting at most **7 days** (it lifts itself and cannot be extended while running; a new pause can start only 8 days after the previous one started, so every pause is followed by at least 1 unpaused day, even if the owner lifts it early), and unpause early,
 - set the price before the first summon,
 - raise `waveCap`,
 - seed the Reserve,
@@ -288,7 +288,7 @@ The owner decided to deploy straight to mainnet. For that reason the contracts c
 **Safeguards in the contracts:**
 - **Cap per wave.** The owner sets `waveCap`, the limit on how many Shades can be summoned. The first wave is **333 Shades** ("Genesis"). The cap can only be raised, never lowered, and never goes past 3,333.
 - **Per-transaction limit** during the Genesis phase: at most **5 summons per tx**.
-- **Emergency pause** for summon and harvest, lifting itself after at most 7 days. Reveal, settle and Ascend can **never** be paused, so holders can always exit with their funds.
+- **Emergency pause** for summon and harvest, lifting itself after at most 7 days, with at least 1 unpaused day between two pauses. Reveal, settle and Ascend can **never** be paused, so holders can always exit with their funds.
 - **The owner still has no function** to withdraw the Reserve, the Pool, or the contents of a Shade wallet.
 
 **Before deploy:**

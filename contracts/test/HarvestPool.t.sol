@@ -229,9 +229,47 @@ contract HarvestPoolTest is Test {
         pool.harvest();
         assertEq(pool.harvestCount(), 1);
 
-        // Re-pausing after expiry is allowed, again for at most 7 days.
+        // Re-pausing after the 8-day cooldown is allowed, again for at most 7 days.
+        vm.warp(t0 + 8 days);
         pool.pause();
-        assertEq(pool.pausedUntil(), t0 + 14 days);
+        assertEq(pool.pausedUntil(), t0 + 15 days);
+    }
+
+    function test_repauseAtExpiryReverts() public {
+        uint256 t0 = block.timestamp;
+        pool.pause();
+        vm.warp(t0 + 7 days);
+        assertFalse(pool.paused());
+        vm.expectRevert(ExpiringPause.PauseCooldown.selector);
+        pool.pause();
+    }
+
+    function test_unpauseThenPauseSameBlockReverts() public {
+        pool.pause();
+        pool.unpause();
+        vm.expectRevert(ExpiringPause.PauseCooldown.selector);
+        pool.pause();
+    }
+
+    function test_pauseAfterCooldownWorks() public {
+        uint256 t0 = block.timestamp;
+        pool.pause();
+        vm.warp(t0 + 8 days);
+        pool.pause();
+        assertEq(pool.pausedUntil(), t0 + 15 days);
+    }
+
+    function test_harvestPossibleInGuaranteedWindow() public {
+        _mint(alice, 0);
+        _fund(1 ether);
+        uint256 t0 = block.timestamp;
+        pool.pause();
+        vm.warp(t0 + 7 days);
+        // Pause expired and the cooldown still blocks a new one: harvest goes through.
+        vm.expectRevert(ExpiringPause.PauseCooldown.selector);
+        pool.pause();
+        pool.harvest();
+        assertEq(pool.harvestCount(), 1);
     }
 
     function test_pauseExpiresWithoutOwner() public {
@@ -406,7 +444,7 @@ contract HarvestPoolTest is Test {
             "acceptOwnership()"
         ];
         // Read-only externals.
-        string[18] memory views = [
+        string[19] memory views = [
             "pending(uint256)",
             "weightOf(uint256)",
             "harvestsSince(uint256)",
@@ -414,6 +452,7 @@ contract HarvestPoolTest is Test {
             "pendingOwner()",
             "paused()",
             "pausedUntil()",
+            "lastPauseStart()",
             "nft()",
             "totalWeight()",
             "accPerWeight()",
