@@ -4,17 +4,43 @@ import {
   createPublicClient,
   createWalletClient,
   defineChain,
+  formatEther,
   http,
   type Address,
+  type Hash,
   type Hex,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { ARBSYS_ADDRESS, arbSysAbi, poolAbi, urnAbi } from "./abi";
-import { halveChunk, isQuietHarvestError, isRangeLimitError, shouldHarvest, shouldPoke, shouldReveal } from "./logic";
+import {
+  halveChunk,
+  isLowBalance,
+  isQuietHarvestError,
+  isRangeLimitError,
+  orderReveals,
+  parseLogChunk,
+  resolveStartBlock,
+  revealDeadline,
+  shouldHarvest,
+  shouldPoke,
+  shouldReveal,
+  withGasBuffer,
+} from "./logic";
 
-const POLL_MS = 3_000;
-const DEFAULT_LOG_CHUNK = 5_000n;
-const DEFAULT_LOOKBACK = 100_000n;
+/** Pause between ticks. Each tick discovers commits, reveals everything due, then maybe pokes or harvests. */
+const POLL_MS = 1_000;
+/** viem block / receipt polling. */
+const POLLING_INTERVAL_MS = 500;
+/** Commits read per multicall while walking ids. */
+const WALK_BATCH = 200;
+/** Gas estimates run in parallel, at most this many at once (public RPCs rate-limit bursts). */
+const ESTIMATE_CONCURRENCY = 8;
+/** Most reveals sent in one tick; the rest follow on the next tick. */
+const MAX_REVEALS_PER_TICK = 100;
+const RECEIPT_TIMEOUT_MS = 60_000;
+const HARVEST_CHECK_MS = 30_000;
+const BALANCE_CHECK_MS = 5 * 60_000;
+const MULTICALL3 = "0xcA11bde05977b3631167028862bE2a173976CA11" as const;
 
 function need(name: string): string {
   const v = process.env[name];
@@ -33,16 +59,35 @@ function errText(e: unknown): string {
   return parts.join(" ");
 }
 
+/** Runs `fn` over `items` with at most `limit` calls in flight; results keep input order. */
+async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (x: T) => Promise<R>): Promise<PromiseSettledResult<R>[]> {
+  const out: PromiseSettledResult<R>[] = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    for (let i = next++; i < items.length; i = next++) {
+      try {
+        out[i] = { status: "fulfilled", value: await fn(items[i]) };
+      } catch (reason) {
+        out[i] = { status: "rejected", reason };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
 async function main() {
   const rpcUrl = need("RPC_URL");
   const network = need("NETWORK");
   const pk = need("KEEPER_PK") as Hex;
+  let chunk = parseLogChunk(process.env.LOG_CHUNK);
 
   const depPath = fileURLToPath(new URL(`../../deployments/${network}.json`, import.meta.url));
   const dep = JSON.parse(readFileSync(depPath, "utf8")) as {
     urn: Address;
     pool: Address;
     chainId: number;
+    deployBlock?: number;
   };
 
   const transport = http(rpcUrl);
@@ -56,29 +101,49 @@ async function main() {
     name: network,
     nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 },
     rpcUrls: { default: { http: [rpcUrl] } },
+    // Deployed on Elysium; a local fork inherits it.
+    contracts: { multicall3: { address: MULTICALL3 } },
   });
   const account = privateKeyToAccount(pk);
-  const pub = createPublicClient({ chain, transport });
-  const wallet = createWalletClient({ account, chain, transport });
+  const pub = createPublicClient({ chain, transport, pollingInterval: POLLING_INTERVAL_MS });
+  const wallet = createWalletClient({ account, chain, transport, pollingInterval: POLLING_INTERVAL_MS });
 
   const arbBlock = () =>
     pub.readContract({ address: ARBSYS_ADDRESS, abi: arbSysAbi, functionName: "arbBlockNumber" });
 
   log(`keeper ${account.address} network=${network} chain=${dep.chainId} urn=${dep.urn} pool=${dep.pool}`);
 
-  // Pending commits: id -> target.
+  // Unrevealed commits: id -> target.
   const pending = new Map<bigint, bigint>();
+
+  // ---------------------------------------------------------------- discovery
+
+  // Authoritative: walk commit ids 1..commitCount once each. A revealed commit never becomes
+  // unrevealed, so ids below the cursor only need re-checking while they are pending.
+  let walked = 0n;
+  async function walkCommits() {
+    const count = await pub.readContract({ address: dep.urn, abi: urnAbi, functionName: "commitCount" });
+    while (walked < count) {
+      const from = walked + 1n;
+      const to = from + BigInt(WALK_BATCH) - 1n < count ? from + BigInt(WALK_BATCH) - 1n : count;
+      const ids: bigint[] = [];
+      for (let i = from; i <= to; i++) ids.push(i);
+      const rows = await pub.multicall({
+        allowFailure: false,
+        contracts: ids.map((id) => ({ address: dep.urn, abi: urnAbi, functionName: "commits", args: [id] }) as const),
+      });
+      rows.forEach((c, i) => {
+        if (!c[5]) pending.set(ids[i], c[3]);
+      });
+      walked = to;
+    }
+  }
+
+  // Fast path only: Committed / Revealed logs. Failures never block the walk above.
   const head = await pub.getBlockNumber();
-  const startFrom = process.env.START_BLOCK
-    ? BigInt(process.env.START_BLOCK)
-    : head > DEFAULT_LOOKBACK
-      ? head - DEFAULT_LOOKBACK
-      : 0n;
+  const startFrom = resolveStartBlock(process.env.START_BLOCK, dep.deployBlock, head);
   let scanned = startFrom - 1n;
-
-  let chunk = process.env.LOG_CHUNK ? BigInt(process.env.LOG_CHUNK) : DEFAULT_LOG_CHUNK;
-
-  async function scan() {
+  async function scanLogs() {
     const latest = await pub.getBlockNumber();
     while (scanned < latest) {
       const from = scanned + 1n;
@@ -103,61 +168,157 @@ async function main() {
     }
   }
 
-  async function reveal(id: bigint, kind: string, blk: bigint) {
-    try {
-      const hash = await wallet.writeContract({ address: dep.urn, abi: urnAbi, functionName: "reveal", args: [id] });
-      const rc = await pub.waitForTransactionReceipt({ hash });
-      if (rc.status === "success") {
-        pending.delete(id);
-        log(`${kind} id=${id} arbBlock=${blk} tx=${hash}`);
-      } else {
-        log(`reveal id=${id} reverted tx=${hash}`);
+  // ------------------------------------------------------------------ reveals
+
+  /**
+   * Reveals every due commit in one go: gas is estimated for all of them (which also weeds out
+   * commits someone else already revealed), then the transactions are sent back to back with
+   * locally assigned sequential nonces, and only then are the receipts awaited together.
+   */
+  async function revealDue(blk: bigint) {
+    const due = orderReveals(
+      [...pending].map(([id, target]) => ({ id, target })),
+      blk,
+    ).slice(0, MAX_REVEALS_PER_TICK);
+    if (due.length === 0) return;
+
+    const estStart = Date.now();
+    const estimates = await mapLimit(due, ESTIMATE_CONCURRENCY, (c) =>
+      pub.estimateContractGas({ account, address: dep.urn, abi: urnAbi, functionName: "reveal", args: [c.id] }),
+    );
+    const ready: Array<{ id: bigint; target: bigint; gas: bigint }> = [];
+    estimates.forEach((r, i) => {
+      const c = due[i];
+      if (r.status === "fulfilled") {
+        ready.push({ ...c, gas: withGasBuffer(r.value) });
+        return;
       }
-    } catch (e) {
-      // Maybe someone else revealed it first.
-      const c = await pub
-        .readContract({ address: dep.urn, abi: urnAbi, functionName: "commits", args: [id] })
-        .catch(() => null);
-      if (c && c[5]) {
-        pending.delete(id);
-        log(`id=${id} already revealed`);
-      } else {
-        log(`reveal id=${id} failed: ${errMsg(e)}`);
+      const text = errText(r.reason);
+      if (/\bAlreadyRevealed\b/.test(text)) {
+        pending.delete(c.id);
+        log(`id=${c.id} already revealed`);
+      } else if (!/\bTooEarly\b/.test(text)) {
+        log(`reveal id=${c.id} estimate failed: ${errMsg(r.reason)}`);
+      }
+    });
+    if (ready.length === 0) return;
+
+    const estMs = Date.now() - estStart;
+    const fees = await pub.estimateFeesPerGas();
+    let nonce = await pub.getTransactionCount({ address: account.address, blockTag: "pending" });
+    const sent: Array<{ id: bigint; target: bigint; hash: Hash; at: number }> = [];
+    const sendStart = Date.now();
+    for (const c of ready) {
+      try {
+        const hash = await wallet.writeContract({
+          address: dep.urn,
+          abi: urnAbi,
+          functionName: "reveal",
+          args: [c.id],
+          nonce,
+          gas: c.gas,
+          maxFeePerGas: fees.maxFeePerGas,
+          maxPriorityFeePerGas: fees.maxPriorityFeePerGas,
+        });
+        sent.push({ id: c.id, target: c.target, hash, at: Date.now() });
+        nonce++;
+      } catch (e) {
+        // The nonce may not have been used; stop here so later nonces cannot leave a gap.
+        // Next tick re-reads the pending nonce and retries what is left.
+        log(`reveal id=${c.id} send failed, retrying next tick: ${errMsg(e)}`);
+        break;
       }
     }
+    if (sent.length === 0) return;
+    const sendMs = Date.now() - sendStart;
+
+    const rcStart = Date.now();
+    const receipts = await Promise.allSettled(
+      sent.map((s) => pub.waitForTransactionReceipt({ hash: s.hash, timeout: RECEIPT_TIMEOUT_MS })),
+    );
+    let ok = 0;
+    receipts.forEach((r, i) => {
+      const s = sent[i];
+      if (r.status === "fulfilled" && r.value.status === "success") {
+        ok++;
+        pending.delete(s.id);
+        const kind = shouldReveal(s.target, blk);
+        const left = revealDeadline(s.target) - r.value.blockNumber;
+        log(`${kind} id=${s.id} target=${s.target} block=${r.value.blockNumber} blocksLeft=${left} ms=${Date.now() - s.at} tx=${s.hash}`);
+      } else if (r.status === "fulfilled") {
+        log(`reveal id=${s.id} reverted tx=${s.hash}`);
+      } else {
+        log(`reveal id=${s.id} receipt not seen yet tx=${s.hash}: ${errMsg(r.reason)}`);
+      }
+    });
+    log(`reveal batch: ${ok}/${sent.length} confirmed (estimate ${estMs}ms, send ${sendMs}ms, receipts ${Date.now() - rcStart}ms), ${pending.size} still pending`);
   }
+
+  // -------------------------------------------------------------- poke, harvest
 
   let lastBlock = -1n;
   let lastBlockAt = Date.now();
+  let lastHarvestCheck = 0;
+  let lastBalanceCheck = 0;
+
+  async function maybeHarvest() {
+    if (Date.now() - lastHarvestCheck < HARVEST_CHECK_MS) return;
+    lastHarvestCheck = Date.now();
+    const last = await pub.readContract({ address: dep.pool, abi: poolAbi, functionName: "lastHarvest" });
+    const block = await pub.getBlock();
+    if (!shouldHarvest(last, block.timestamp)) return;
+    // With no weight harvest() is a no-op that never sets lastHarvest; don't burn gas on it.
+    const weight = await pub.readContract({ address: dep.pool, abi: poolAbi, functionName: "totalWeight" });
+    if (weight === 0n) return;
+    let request;
+    try {
+      ({ request } = await pub.simulateContract({ account, address: dep.pool, abi: poolAbi, functionName: "harvest" }));
+    } catch (e) {
+      if (!isQuietHarvestError(errText(e))) log(`harvest simulation failed: ${errMsg(e)}`);
+      return;
+    }
+    try {
+      const hash = await wallet.writeContract(request);
+      const rc = await pub.waitForTransactionReceipt({ hash, timeout: RECEIPT_TIMEOUT_MS });
+      if (rc.status === "success") log(`harvest tx=${hash}`);
+      else log(`harvest reverted tx=${hash}`);
+    } catch (e) {
+      log(`harvest failed: ${errMsg(e)}`);
+    }
+  }
+
+  async function checkBalance() {
+    if (Date.now() - lastBalanceCheck < BALANCE_CHECK_MS) return;
+    lastBalanceCheck = Date.now();
+    const bal = await pub.getBalance({ address: account.address });
+    if (isLowBalance(bal)) log(`WARNING keeper balance low: ${formatEther(bal)} HYPE (top up above 0.05 HYPE)`);
+  }
 
   async function tick() {
     try {
-      await scan();
+      await scanLogs();
     } catch (e) {
-      log(`log scan failed (continuing with ${pending.size} known pending): ${errMsg(e)}`);
+      log(`log scan failed (the id walk still covers every commit): ${errMsg(e)}`);
     }
+    try {
+      await walkCommits();
+    } catch (e) {
+      log(`commit walk failed (continuing with ${pending.size} known pending): ${errMsg(e)}`);
+    }
+
     const blk = await arbBlock();
     if (blk !== lastBlock) {
       lastBlock = blk;
       lastBlockAt = Date.now();
     }
 
-    for (const [id, target] of [...pending]) {
-      const decision = shouldReveal(target, blk);
-      if (decision === "wait") continue;
-      const c = await pub.readContract({ address: dep.urn, abi: urnAbi, functionName: "commits", args: [id] });
-      if (c[5]) {
-        pending.delete(id);
-        continue;
-      }
-      await reveal(id, decision, blk);
-    }
+    await revealDue(blk);
 
     const waiting = [...pending.values()].filter((t) => shouldReveal(t, blk) === "wait").length;
     if (shouldPoke(waiting, Date.now() - lastBlockAt)) {
       try {
         const hash = await wallet.sendTransaction({ to: account.address, value: 0n });
-        await pub.waitForTransactionReceipt({ hash });
+        await pub.waitForTransactionReceipt({ hash, timeout: RECEIPT_TIMEOUT_MS });
         log(`poke arbBlock=${blk} stalled=${Math.round((Date.now() - lastBlockAt) / 1000)}s tx=${hash}`);
       } catch (e) {
         log(`poke failed: ${errMsg(e)}`);
@@ -165,35 +326,15 @@ async function main() {
       lastBlockAt = Date.now();
     }
 
-    const last = await pub.readContract({ address: dep.pool, abi: poolAbi, functionName: "lastHarvest" });
-    const block = await pub.getBlock();
-    if (shouldHarvest(last, block.timestamp)) {
-      // With no weight harvest() is a no-op that never sets lastHarvest; don't burn gas on it.
-      const weight = await pub.readContract({ address: dep.pool, abi: poolAbi, functionName: "totalWeight" });
-      if (weight === 0n) return;
-      let request;
-      try {
-        ({ request } = await pub.simulateContract({
-          account,
-          address: dep.pool,
-          abi: poolAbi,
-          functionName: "harvest",
-        }));
-      } catch (e) {
-        if (!isQuietHarvestError(errText(e))) log(`harvest simulation failed: ${errMsg(e)}`);
-        return;
-      }
-      try {
-        const hash = await wallet.writeContract(request);
-        await pub.waitForTransactionReceipt({ hash });
-        log(`harvest tx=${hash}`);
-      } catch (e) {
-        log(`harvest failed: ${errMsg(e)}`);
-      }
+    try {
+      await checkBalance();
+    } catch (e) {
+      log(`balance check failed: ${errMsg(e)}`);
     }
+    await maybeHarvest();
   }
 
-  log(`scanning from block ${startFrom}`);
+  log(`log fast path from block ${startFrom}; id walk from commit 1`);
   for (;;) {
     try {
       await tick();

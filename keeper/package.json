@@ -6,7 +6,8 @@
   "scripts": {
     "start": "tsx src/index.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "burst": "tsx scripts/burst.ts"
   },
   "engines": { "node": ">=20" },
   "dependencies": { "viem": "^2.21.0" },

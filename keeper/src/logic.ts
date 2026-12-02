@@ -38,7 +38,61 @@ export function halveChunk(chunk: bigint): bigint {
   return h < MIN_LOG_CHUNK ? MIN_LOG_CHUNK : h;
 }
 
-/** Pool reverts that just mean "nothing to harvest right now". Matched by error name. */
+/** Pool reverts that just mean "nothing to harvest right now", including a running pause. Matched by error name. */
 export function isQuietHarvestError(text: string): boolean {
-  return /\b(TooSoon|NothingToHarvest)\b/.test(text);
+  return /\b(TooSoon|NothingToHarvest|EnforcedPause)\b/.test(text);
 }
+
+/** Block after which a commit's hash is gone and its reveal pays only Commons. */
+export const revealDeadline = (target: bigint): bigint => target + HASH_WINDOW;
+
+/**
+ * The commits that can be revealed at `arbBlock`, most urgent first: ordered by blocks left
+ * before the hash window closes (`target + 256 - arbBlock`). Expired commits (their outcome is
+ * already all-Common, so nothing is lost by waiting) go last. Ties break by id.
+ */
+export function orderReveals<T extends { id: bigint; target: bigint }>(items: readonly T[], arbBlock: bigint): T[] {
+  const ready = items.filter((x) => shouldReveal(x.target, arbBlock) !== "wait");
+  const left = (x: T) => revealDeadline(x.target) - arbBlock;
+  return ready.sort((a, b) => {
+    const la = left(a);
+    const lb = left(b);
+    const ea = la < 0n;
+    const eb = lb < 0n;
+    if (ea !== eb) return ea ? 1 : -1;
+    if (la !== lb) return la < lb ? -1 : 1;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+}
+
+export const DEFAULT_LOG_CHUNK = 5_000n;
+
+/** LOG_CHUNK from the environment: an integer block span of at least MIN_LOG_CHUNK. */
+export function parseLogChunk(raw: string | undefined): bigint {
+  const v = raw?.trim();
+  if (!v) return DEFAULT_LOG_CHUNK;
+  if (!/^\d+$/.test(v) || BigInt(v) < MIN_LOG_CHUNK) {
+    throw new Error(`LOG_CHUNK must be an integer of at least ${MIN_LOG_CHUNK}, got "${raw}"`);
+  }
+  return BigInt(v);
+}
+
+/** Below this the keeper logs a warning every few minutes: 0.05 HYPE. */
+export const LOW_BALANCE_WEI = 50_000_000_000_000_000n;
+export const isLowBalance = (balance: bigint): boolean => balance < LOW_BALANCE_WEI;
+
+export const DEFAULT_LOOKBACK = 100_000n;
+
+/** First block of the log fast path: START_BLOCK, else the recorded deploy block, else head - 100000. */
+export function resolveStartBlock(envRaw: string | undefined, deployBlock: number | undefined, head: bigint): bigint {
+  const v = envRaw?.trim();
+  if (v) {
+    if (!/^\d+$/.test(v)) throw new Error(`START_BLOCK must be a block number, got "${envRaw}"`);
+    return BigInt(v);
+  }
+  if (deployBlock !== undefined) return BigInt(deployBlock);
+  return head > DEFAULT_LOOKBACK ? head - DEFAULT_LOOKBACK : 0n;
+}
+
+/** Gas limit for a reveal sent with an explicit nonce: the estimate plus 25%, rounded up. */
+export const withGasBuffer = (estimate: bigint): bigint => (estimate * 125n + 99n) / 100n;
