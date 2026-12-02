@@ -1,0 +1,99 @@
+{
+  "size": 48,
+  "order": [
+    "background",
+    "aura",
+    "body",
+    "outfit",
+    "eyes",
+    "mouth",
+    "head",
+    "item"
+  ],
+  "counts": {
+    "background": 6,
+    "aura": 5,
+    "body": 5,
+    "outfit": 6,
+    "eyes": 5,
+    "mouth": 5,
+    "head": 6,
+    "item": 6
+  },
+  "names": {
+    "background": [
+      "Elysian Fields",
+      "River Lethe",
+      "Ruined Trading Floor",
+      "Golden Temple",
+      "Aether Sky",
+      "Glitch Void"
+    ],
+    "aura": [
+      "None",
+      "Faint",
+      "Glow",
+      "Aether",
+      "Radiant"
+    ],
+    "body": [
+      "Teal",
+      "Violet",
+      "Ash",
+      "Gold",
+      "Liquidated Red"
+    ],
+    "outfit": [
+      "Toga",
+      "Torn Suit",
+      "Hoodie",
+      "Hoplite Armor",
+      "Pit Jacket",
+      "Burial Shroud"
+    ],
+    "eyes": [
+      "Hollow Glow",
+      "Green Candles",
+      "Red Candles",
+      "Laser Shades",
+      "Rekt"
+    ],
+    "mouth": [
+      "Obol Coin",
+      "Cigar",
+      "Mask",
+      "Gold Grin",
+      "Wail"
+    ],
+    "head": [
+      "Laurel",
+      "Greek Helm",
+      "Headset",
+      "Bucket Hat",
+      "Charon Hood",
+      "Asphodel Crown"
+    ],
+    "item": [
+      "Chart Scroll",
+      "Lyre",
+      "Cracked Phone",
+      "Labrys",
+      "Oil Lamp",
+      "Obol Pouch"
+    ]
+  },
+  "rules": {
+    "auraIndexEqualsTier": true,
+    "auraNoneIndex": 0,
+    "goldBody": {
+      "layer": "body",
+      "index": 3,
+      "minTier": 3,
+      "fallbackIndex": 0
+    },
+    "obol": {
+      "layer": "mouth",
+      "index": 0
+    }
+  }
+}
