@@ -81,17 +81,37 @@ export function parseLogChunk(raw: string | undefined): bigint {
 export const LOW_BALANCE_WEI = 50_000_000_000_000_000n;
 export const isLowBalance = (balance: bigint): boolean => balance < LOW_BALANCE_WEI;
 
-export const DEFAULT_LOOKBACK = 100_000n;
+/** Log fast path chunks fetched per tick, so catching up never delays reveals for long. */
+export const MAX_SCAN_CHUNKS_PER_TICK = 4;
 
-/** First block of the log fast path: START_BLOCK, else the recorded deploy block, else head - 100000. */
-export function resolveStartBlock(envRaw: string | undefined, deployBlock: number | undefined, head: bigint): bigint {
+/**
+ * Next block range of the log fast path, or null when it is caught up (`scanned >= latest`) or the
+ * tick already scanned `maxChunks` chunks. `scanned` is the last block already covered.
+ */
+export function nextScanRange(
+  scanned: bigint,
+  latest: bigint,
+  chunk: bigint,
+  chunksDone: number,
+  maxChunks: number = MAX_SCAN_CHUNKS_PER_TICK,
+): { from: bigint; to: bigint } | null {
+  if (scanned >= latest || chunksDone >= maxChunks) return null;
+  const from = scanned + 1n;
+  const to = from + chunk - 1n < latest ? from + chunk - 1n : latest;
+  return { from, to };
+}
+
+/**
+ * First block of the log fast path: START_BLOCK when set, else the current head. The id walk
+ * already covers history, so the fast path only needs to follow new blocks.
+ */
+export function resolveStartBlock(envRaw: string | undefined, head: bigint): bigint {
   const v = envRaw?.trim();
   if (v) {
     if (!/^\d+$/.test(v)) throw new Error(`START_BLOCK must be a block number, got "${envRaw}"`);
     return BigInt(v);
   }
-  if (deployBlock !== undefined) return BigInt(deployBlock);
-  return head > DEFAULT_LOOKBACK ? head - DEFAULT_LOOKBACK : 0n;
+  return head;
 }
 
 /** Gas limit for a reveal sent with an explicit nonce: the estimate plus 25%, rounded up. */

@@ -14,6 +14,8 @@ import { privateKeyToAccount } from "viem/accounts";
 import { ARBSYS_ADDRESS, arbSysAbi, poolAbi, urnAbi } from "./abi";
 import {
   halveChunk,
+  MAX_SCAN_CHUNKS_PER_TICK,
+  nextScanRange,
   isLowBalance,
   isQuietHarvestError,
   isRangeLimitError,
@@ -87,7 +89,6 @@ async function main() {
     urn: Address;
     pool: Address;
     chainId: number;
-    deployBlock?: number;
   };
 
   const transport = http(rpcUrl);
@@ -141,21 +142,23 @@ async function main() {
 
   // Fast path only: Committed / Revealed logs. Failures never block the walk above.
   const head = await pub.getBlockNumber();
-  const startFrom = resolveStartBlock(process.env.START_BLOCK, dep.deployBlock, head);
+  const startFrom = resolveStartBlock(process.env.START_BLOCK, head);
   let scanned = startFrom - 1n;
   async function scanLogs() {
     const latest = await pub.getBlockNumber();
-    while (scanned < latest) {
-      const from = scanned + 1n;
-      const to = from + chunk - 1n < latest ? from + chunk - 1n : latest;
+    // At most MAX_SCAN_CHUNKS_PER_TICK successful chunks per tick; the rest follows next tick.
+    for (let done = 0; ; ) {
+      const range = nextScanRange(scanned, latest, chunk, done);
+      if (!range) return;
       try {
         const [committed, revealed] = await Promise.all([
-          pub.getContractEvents({ address: dep.urn, abi: urnAbi, eventName: "Committed", fromBlock: from, toBlock: to }),
-          pub.getContractEvents({ address: dep.urn, abi: urnAbi, eventName: "Revealed", fromBlock: from, toBlock: to }),
+          pub.getContractEvents({ address: dep.urn, abi: urnAbi, eventName: "Committed", fromBlock: range.from, toBlock: range.to }),
+          pub.getContractEvents({ address: dep.urn, abi: urnAbi, eventName: "Revealed", fromBlock: range.from, toBlock: range.to }),
         ]);
         for (const l of committed) pending.set(l.args.id!, l.args.target!);
         for (const l of revealed) pending.delete(l.args.id!);
-        scanned = to;
+        scanned = range.to;
+        done++;
       } catch (e) {
         const next = halveChunk(chunk);
         if (next < chunk && isRangeLimitError(errText(e))) {
@@ -295,11 +298,7 @@ async function main() {
   }
 
   async function tick() {
-    try {
-      await scanLogs();
-    } catch (e) {
-      log(`log scan failed (the id walk still covers every commit): ${errMsg(e)}`);
-    }
+    // Reveals come first: the log fast path is optional and must never delay them.
     try {
       await walkCommits();
     } catch (e) {
@@ -313,6 +312,12 @@ async function main() {
     }
 
     await revealDue(blk);
+
+    try {
+      await scanLogs();
+    } catch (e) {
+      log(`log scan failed (the id walk still covers every commit): ${errMsg(e)}`);
+    }
 
     const waiting = [...pending.values()].filter((t) => shouldReveal(t, blk) === "wait").length;
     if (shouldPoke(waiting, Date.now() - lastBlockAt)) {
@@ -334,7 +339,7 @@ async function main() {
     await maybeHarvest();
   }
 
-  log(`log fast path from block ${startFrom}; id walk from commit 1`);
+  log(`log fast path from block ${startFrom} (${MAX_SCAN_CHUNKS_PER_TICK} chunks per tick, after reveals); id walk from commit 1`);
   for (;;) {
     try {
       await tick();

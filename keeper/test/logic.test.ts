@@ -11,6 +11,8 @@ import {
   isLowBalance,
   LOW_BALANCE_WEI,
   resolveStartBlock,
+  nextScanRange,
+  MAX_SCAN_CHUNKS_PER_TICK,
   withGasBuffer,
 } from "../src/logic";
 
@@ -126,14 +128,37 @@ describe("isLowBalance", () => {
 });
 
 describe("resolveStartBlock", () => {
-  it("prefers START_BLOCK, then deployBlock, then a lookback from head", () => {
-    expect(resolveStartBlock("123", 500, 10_000_000n)).toBe(123n);
-    expect(resolveStartBlock(undefined, 500, 10_000_000n)).toBe(500n);
-    expect(resolveStartBlock(undefined, undefined, 10_000_000n)).toBe(9_900_000n);
-    expect(resolveStartBlock(undefined, undefined, 5_000n)).toBe(0n);
+  it("prefers START_BLOCK, else starts at the current head", () => {
+    expect(resolveStartBlock("123", 10_000_000n)).toBe(123n);
+    expect(resolveStartBlock(undefined, 10_000_000n)).toBe(10_000_000n);
+    expect(resolveStartBlock("  ", 42n)).toBe(42n);
   });
   it("rejects a malformed START_BLOCK", () => {
-    expect(() => resolveStartBlock("12a", undefined, 1n)).toThrow(/START_BLOCK/);
+    expect(() => resolveStartBlock("12a", 1n)).toThrow(/START_BLOCK/);
+  });
+});
+
+describe("nextScanRange", () => {
+  it("returns the next chunk and clamps it to the head", () => {
+    expect(nextScanRange(99n, 10_000n, 5000n, 0)).toEqual({ from: 100n, to: 5099n });
+    expect(nextScanRange(9_999n, 10_050n, 5000n, 0)).toEqual({ from: 10_000n, to: 10_050n });
+  });
+  it("is null once caught up", () => {
+    expect(nextScanRange(500n, 500n, 100n, 0)).toBeNull();
+    expect(nextScanRange(501n, 500n, 100n, 0)).toBeNull();
+  });
+  it("stops after the per-tick chunk cap", () => {
+    expect(MAX_SCAN_CHUNKS_PER_TICK).toBe(4);
+    let scanned = 0n;
+    let chunks = 0;
+    for (let r = nextScanRange(scanned, 1_000_000n, 100n, chunks); r; r = nextScanRange(scanned, 1_000_000n, 100n, chunks)) {
+      scanned = r.to;
+      chunks++;
+    }
+    expect(chunks).toBe(4);
+    expect(scanned).toBe(400n);
+    expect(nextScanRange(scanned, 1_000_000n, 100n, 3)).not.toBeNull();
+    expect(nextScanRange(scanned, 1_000_000n, 100n, 2, 2)).toBeNull();
   });
 });
 

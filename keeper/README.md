@@ -8,8 +8,9 @@ influence outcomes: seeds come from the target block hash.
 
 - **Finding commits.** Every tick the keeper reads `commitCount()` and walks the new ids with a
   multicall of `commits(id)`, keeping the unrevealed ones. This needs no event logs, so a missed
-  or pruned log can never hide a commit. `Committed` / `Revealed` logs are still scanned, from
-  `deployBlock` in `deployments/<NETWORK>.json` (or `START_BLOCK`), but only as a fast path.
+  or pruned log can never hide a commit. `Committed` / `Revealed` logs are still scanned from
+  `START_BLOCK` or, by default, the head at startup (the id walk already covers history), a few
+  chunks per tick and only after reveals, as a fast path.
 - **Revealing.** All commits past their target are ordered by blocks left before the hash window
   closes (`target + 256 - current`), with already expired ones last. Gas is estimated for all of
   them (which also drops commits someone else revealed), then the transactions are sent back to
@@ -28,7 +29,7 @@ Copy `.env.example` to `.env` (never commit it) or export the variables:
 | `RPC_URL` | JSON-RPC endpoint |
 | `KEEPER_PK` | funded key of the keeper account |
 | `NETWORK` | `anvil` or `elysium`; reads `deployments/<NETWORK>.json`, whose `chainId` must match the RPC |
-| `START_BLOCK` | optional first block of the log fast path (default: `deployBlock`, else head - 100000) |
+| `START_BLOCK` | optional first block of the log fast path (default: the head at startup) |
 | `LOG_CHUNK` | optional getLogs block span, integer of at least 100 (default 5000; halved automatically on range-limit errors, floor 100) |
 
 ```
