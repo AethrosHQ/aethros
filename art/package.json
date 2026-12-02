@@ -1,0 +1,16 @@
+{
+  "name": "aethros-art",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Deterministic builder for the 48x48 Shade pixel-art layers",
+  "scripts": {
+    "build": "node build-layers.mjs",
+    "check": "node check-layers.mjs",
+    "preview": "node preview.mjs"
+  },
+  "engines": { "node": ">=20" },
+  "devDependencies": {
+    "sharp": "0.35.6"
+  }
+}

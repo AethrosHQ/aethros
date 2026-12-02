@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 294 40" width="294" height="40" role="img" aria-label="AETHROS">
+  <title>AETHROS</title>
+  <g fill="#d9a23a">
+    <!-- A -->
+    <path d="M0 40 L14 0 H22 L36 40 H29.5 L18 7.14 L6.5 40 Z"/>
+    <rect x="8" y="25" width="20" height="5"/>
+    <!-- R leg -->
+    <path d="M183 23 H191 L200 40 H192 Z"/>
+  </g>
+  <g fill="none" stroke="#d9a23a" stroke-width="6" stroke-linejoin="miter" stroke-linecap="butt">
+    <!-- E -->
+    <path d="M74 3 H51 V37 H74 M51 20 H71"/>
+    <!-- T -->
+    <path d="M86 3 H116 M101 3 V40"/>
+    <!-- H -->
+    <path d="M131 0 V40 M155 0 V40 M131 20 H155"/>
+    <!-- R -->
+    <path d="M173 40 V3 H187 A10 10 0 0 1 187 23 H173"/>
+    <!-- O -->
+    <circle cx="232" cy="20" r="17"/>
+    <!-- S -->
+    <path d="M289.88 7.9 A12 8.5 0 1 0 279 20 A12 8.5 0 1 1 268.12 32.1"/>
+  </g>
+</svg>

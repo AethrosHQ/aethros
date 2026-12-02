@@ -26,6 +26,20 @@ forge build
 forge test
 ```
 
+## Art
+
+![Sample Shades](art/preview.png)
+
+Every Shade is a 48x48 bust composed from eight layers (background, aura, body, outfit, eyes, mouth, head, item). The layers are drawn in code by `art/build-layers.mjs` from a fixed palette, so the PNGs in `web/public/layers/` can be rebuilt byte for byte. Trait names per index live in `art/manifest.json`.
+
+```sh
+cd art
+npm install
+npm run build     # redraw web/public/layers/* and art/manifest.json
+npm run check     # sizes, RGBA, counts, opacity rules
+npm run preview   # composite sample Shades into art/preview.png
+```
+
 ## License
 
 MIT, see [LICENSE](LICENSE).

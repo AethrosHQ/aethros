@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="AETHROS">
+  <title>AETHROS</title>
+  <!-- the obol: a gold coin rim around the underworld night -->
+  <circle cx="32" cy="32" r="31" fill="#d9a23a"/>
+  <circle cx="32" cy="32" r="27.5" fill="#a8701a"/>
+  <circle cx="32" cy="32" r="25.5" fill="#0b1226"/>
+  <!-- the aether above -->
+  <path d="M32 7.5 L33.4 11.6 L37.5 13 L33.4 14.4 L32 18.5 L30.6 14.4 L26.5 13 L30.6 11.6 Z" fill="#e6fbff"/>
+  <!-- the Shade rising, biting its fare -->
+  <path d="M21 50 V31 A11 11 0 0 1 43 31 V50 L39.33 46 L35.67 50 L32 46 L28.33 50 L24.67 46 Z" fill="#3cc2b8"/>
+  <path d="M21 50 V31 A11 11 0 0 1 32 20 V24 A7 7 0 0 0 25 31 V46 L24.67 46 Z" fill="#7ee8da"/>
+  <ellipse cx="27.5" cy="31" rx="2.6" ry="3.4" fill="#0b1226"/>
+  <ellipse cx="36.5" cy="31" rx="2.6" ry="3.4" fill="#0b1226"/>
+  <circle cx="32" cy="39.5" r="4" fill="#f2cc6a"/>
+  <circle cx="32" cy="39.5" r="1.6" fill="#a8701a"/>
+</svg>
