@@ -6,7 +6,7 @@ export function SiteFooter() {
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div className="flex flex-col gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/wordmark.svg" alt="AETHROS" width={115} height={16} className="h-4 w-auto self-start opacity-80" />
+          <img src="/brand/wordmark.svg" alt="AETHROS" width={114} height={16} className="h-4 w-auto self-start opacity-80" />
           <p className="text-sm font-semibold text-obol-light">Unaudited. Use at your own risk.</p>
           <p className="max-w-md text-xs text-mist-faint">
             Summons are random. Shades hold 0.85× the price on average; nothing here promises a profit.

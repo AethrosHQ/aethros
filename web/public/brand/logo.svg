@@ -6,14 +6,12 @@
   <path d="M58.4 30.4C58.8 42.6 52 53.4 40.2 57.4C29 61 16.4 57.6 9.8 48.4C19.2 55.2 31.2 56.4 40.8 52.6C51 48.6 57.2 40.4 58.4 30.4Z" fill="#9C6A14"/>
   <!-- highlight on the upper left edge -->
   <path d="M8.4 27C9.4 17.6 16 9.4 25.4 6.4C20.2 10.2 15 15.4 12.4 21.4C11.2 24 10 25.8 8.4 27Z" fill="#FFE08A"/>
-  <!-- a hairline edge split from the strike -->
-  <path d="M61 25.6L57.6 26.6L56.4 28.8" fill="none" stroke="#0B1020" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
   <!-- the struck field: an off-centre die ring -->
   <path d="M33 9C44.2 8.8 53.6 17.2 54.6 28.4C55.6 40 47.8 51.6 35.8 53.6C24.2 55.6 12.8 48.6 10.6 37C8.6 26.4 13.6 15.6 23.2 11.2C26.2 9.8 29.6 9.1 33 9Z" fill="none" stroke="#9C6A14" stroke-width="1.6"/>
   <!-- the Shade in relief: cast shadow, raised hooded teardrop, hood opening, void face, two eyes -->
-  <path d="M31.6 14.8C39 14.8 43.4 20.2 43.4 27.4C43.4 35.2 42.6 41.4 48 50.2C39.6 50.6 32.4 49.4 26.6 46C22.2 43.4 20 38.2 20 31.4V26.8C20 19.8 24.6 14.8 31.6 14.8Z" fill="#9C6A14" transform="translate(2 2)"/>
-  <path d="M31.6 14.8C39 14.8 43.4 20.2 43.4 27.4C43.4 35.2 42.6 41.4 48 50.2C39.6 50.6 32.4 49.4 26.6 46C22.2 43.4 20 38.2 20 31.4V26.8C20 19.8 24.6 14.8 31.6 14.8Z" fill="#FFE08A" stroke="#0B1020" stroke-width="1.6" stroke-linejoin="round"/>
-  <path d="M42.6 33.4C43 39.6 44.2 44.8 48 50.2C42.6 50.4 37.8 50 33.4 48.8C38.6 47.6 42.6 42 42.6 33.4Z" fill="#E3A92F"/>
+  <path d="M31.6 14.8C39 14.8 43.4 20.2 43.4 27.4C43.4 34.6 42.8 39.8 44.4 44.8C38.8 45.8 32.6 45.4 27.6 43.2C22.6 41 20 36.8 20 31.4V26.8C20 19.8 24.6 14.8 31.6 14.8Z" fill="#9C6A14" transform="translate(2 2)"/>
+  <path d="M31.6 14.8C39 14.8 43.4 20.2 43.4 27.4C43.4 34.6 42.8 39.8 44.4 44.8C38.8 45.8 32.6 45.4 27.6 43.2C22.6 41 20 36.8 20 31.4V26.8C20 19.8 24.6 14.8 31.6 14.8Z" fill="#FFE08A" stroke="#0B1020" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M42.8 33.2C43 38.4 43.4 41.8 44.4 44.8C40.6 45.6 37 45.6 33.8 45.1C38.6 43.8 42.6 40 42.8 33.2Z" fill="#E3A92F"/>
   <ellipse cx="31.4" cy="28" rx="9" ry="8.2" fill="#E3A92F"/>
   <ellipse cx="31.4" cy="28.4" rx="7" ry="6.4" fill="#0B1020"/>
   <circle cx="28.6" cy="28.8" r="1.7" fill="#BFF6FF"/>

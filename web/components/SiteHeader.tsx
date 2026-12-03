@@ -20,7 +20,7 @@ export function SiteHeader() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/brand/logo.svg" alt="" width={32} height={32} className="h-8 w-8" />
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/wordmark.svg" alt="AETHROS" width={115} height={16} className="hidden h-4 w-auto sm:block" />
+          <img src="/brand/wordmark.svg" alt="AETHROS" width={114} height={16} className="hidden h-4 w-auto sm:block" />
         </Link>
         <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
           {NAV.map((n) => {
