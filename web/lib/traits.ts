@@ -17,7 +17,12 @@ type Accessory = "head" | "neck" | "item";
 
 const counts = manifest.counts as Record<Layer, number>;
 const rules = manifest.rules as {
-  background: { aetherIndex: number; aetherMinTier: number; fallbackIndex: number };
+  background: {
+    aetherIndex: number;
+    aetherMinTier: number;
+    rareScenes: Array<{ index: number; bps: number }>;
+    flatIndices: number[];
+  };
   shroud: { gildedIndex: number; gildedMinTier: number; fallbackIndex: number };
   noneIndex: Record<Accessory, number>;
   itemNoneWeightBps: number;
@@ -47,11 +52,26 @@ export function applyAccessoryCap(t: Traits): Traits {
   return out;
 }
 
+/** Background index: rare scenes by a bps roll, else a flat field; Aether exactly at Mythic. */
+export function backgroundFor(b0: number, b8: number, tier: number): number {
+  const bg = rules.background;
+  if (tier >= bg.aetherMinTier) return bg.aetherIndex;
+  const roll = ((b0 << 8) | b8) % 10_000;
+  let edge = 0;
+  for (const scene of bg.rareScenes) {
+    edge += scene.bps;
+    if (roll < edge) return scene.index;
+  }
+  return bg.flatIndices[b0 % bg.flatIndices.length];
+}
+
 /**
  * Derives layer indices from the on-chain seed and tier. Every count and rule comes from the
- * art manifest; the layer names and artwork too.
+ * art manifest; the layer names and artwork too. This is a port of art/derive.mjs, the shared
+ * derivation the preview uses; test/traits.test.ts checks that both agree.
  *
- *   background  b0 % count; Aether only at tier >= aetherMinTier, where it is forced
+ *   background  roll = ((b0 << 8) | b8) % 10000 against rareScenes (cumulative bps), else
+ *               flatIndices[b0 % length]; Aether forced at tier >= aetherMinTier and only there
  *   shroud      b1 % count; Gilded below gildedMinTier falls back
  *   eyes        b2 % count
  *   aura, obol  the tier
@@ -63,11 +83,6 @@ export function applyAccessoryCap(t: Traits): Traits {
  */
 export function traitsFromSeed(seed: `0x${string}`, tier: number): Traits {
   const b = (k: number) => byteAt(seed, k);
-  const bg = rules.background;
-  let background = b(0) % counts.background;
-  if (tier >= bg.aetherMinTier) background = bg.aetherIndex;
-  else if (background === bg.aetherIndex) background = bg.fallbackIndex;
-
   const sh = rules.shroud;
   let shroud = b(1) % counts.shroud;
   if (shroud === sh.gildedIndex && tier < sh.gildedMinTier) shroud = sh.fallbackIndex;
@@ -76,7 +91,7 @@ export function traitsFromSeed(seed: `0x${string}`, tier: number): Traits {
   const item = itemRoll < rules.itemNoneWeightBps ? rules.noneIndex.item : 1 + (b(7) % (counts.item - 1));
 
   return applyAccessoryCap({
-    background,
+    background: backgroundFor(b(0), b(8), tier),
     aura: tier,
     shroud,
     eyes: b(2) % counts.eyes,

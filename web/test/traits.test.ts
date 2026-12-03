@@ -23,6 +23,18 @@ const ITEM = [0xff, 0xff];
 const NO_ITEM = [0, 0];
 
 describe("traitsFromSeed", () => {
+  it("matches art/derive.mjs, the derivation the preview uses", async () => {
+    const derivePath = "../../art/derive.mjs";
+    const art = (await import(/* @vite-ignore */ derivePath)) as {
+      traitsFromSeed: (seed: string, tier: number) => Traits;
+    };
+    for (let n = 0; n < 2000; n++) {
+      const seed = randomSeed(n + 1);
+      for (let tier = 0; tier < 5; tier++) expect(traitsFromSeed(seed, tier)).toEqual(art.traitsFromSeed(seed, tier));
+    }
+  });
+
+
   it("is deterministic", () => {
     const s = randomSeed(7);
     expect(traitsFromSeed(s, 2)).toEqual(traitsFromSeed(s, 2));
@@ -46,7 +58,7 @@ describe("traitsFromSeed", () => {
     // b0..b7 = 13, 11, 14, 15, 0, 0xff, 0xff, 17: neck None so the cap does not apply
     const s = seedOf([13, 11, 14, 15, 0, ...ITEM, 17]);
     expect(traitsFromSeed(s, 1)).toEqual({
-      background: 13 % counts.background,
+      background: 13 % 6, // roll 13 * 256 = 3328: a flat field
       aura: 1,
       shroud: 11 % counts.shroud,
       eyes: 14 % counts.eyes,
@@ -57,9 +69,9 @@ describe("traitsFromSeed", () => {
     });
   });
 
-  it("ignores bytes past b7", () => {
-    const a = seedOf([1, 2, 3, 4, 5, 6, 7, 8]);
-    const b = `${a.slice(0, 18)}${"ab".repeat(24)}` as `0x${string}`;
+  it("ignores bytes past b8", () => {
+    const a = seedOf([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    const b = `${a.slice(0, 20)}${"ab".repeat(23)}` as `0x${string}`;
     expect(traitsFromSeed(b, 2)).toEqual(traitsFromSeed(a, 2));
   });
 
@@ -72,27 +84,40 @@ describe("traitsFromSeed", () => {
   });
 
   describe("background", () => {
-    const { aetherIndex, aetherMinTier, fallbackIndex } = rules.background;
+    const { aetherIndex, aetherMinTier, rareScenes, flatIndices } = rules.background;
+    const [ruins, temple] = rareScenes;
+    // roll = ((b0 << 8) | b8) % 10000; b0 sits at byte 0 and b8 at byte 8
+    const bgSeed = (roll: number) => seedOf([roll >> 8, 0, 0, 0, 0, 0, 0, 0, roll & 0xff]);
+    const bgOf = (roll: number, tier = 0) => traitsFromSeed(bgSeed(roll), tier).background;
 
-    it("falls back from Aether below the minimum tier", () => {
-      const s = seedOf([aetherIndex]);
-      for (let tier = 0; tier < aetherMinTier; tier++) expect(traitsFromSeed(s, tier).background).toBe(fallbackIndex);
-      // b0 = count + aetherIndex wraps to Aether too
-      expect(traitsFromSeed(seedOf([counts.background + aetherIndex]), aetherMinTier - 1).background).toBe(fallbackIndex);
+    it("draws the rare scenes at the bps boundaries", () => {
+      expect(bgOf(0)).toBe(ruins.index);
+      expect(bgOf(299)).toBe(ruins.index);
+      expect(bgOf(300)).toBe(temple.index);
+      expect(bgOf(599)).toBe(temple.index);
+      expect(bgOf(600)).toBe(flatIndices[2 % flatIndices.length]); // b0 = 2
+      expect(ruins.bps + temple.bps).toBe(600);
+    });
+
+    it("takes the roll modulo 10000", () => {
+      expect(bgOf(10_000 + 299)).toBe(ruins.index);
+      expect(bgOf(10_000 + 599)).toBe(temple.index);
+      expect(bgOf(10_000 + 600)).toBe(flatIndices[((10_000 + 600) >> 8) % flatIndices.length]);
+    });
+
+    it("picks flat fields by b0 otherwise", () => {
+      for (let b0 = 3; b0 < 256; b0++) {
+        const t = traitsFromSeed(seedOf([b0, 0, 0, 0, 0, 0, 0, 0, 0xff]), 0);
+        const roll = ((b0 << 8) | 0xff) % 10_000;
+        if (roll < 600) continue;
+        expect(t.background).toBe(flatIndices[b0 % flatIndices.length]);
+      }
     });
 
     it("forces Aether at and above the minimum tier", () => {
-      for (const b0 of [0, 1, 5, 7, aetherIndex, 255]) {
-        expect(traitsFromSeed(seedOf([b0]), aetherMinTier).background).toBe(aetherIndex);
+      for (const roll of [0, 299, 300, 599, 600, 9999]) {
+        for (let tier = aetherMinTier; tier < 5; tier++) expect(bgOf(roll, tier)).toBe(aetherIndex);
       }
-    });
-
-    it("keeps other backgrounds below the minimum tier", () => {
-      for (let b0 = 0; b0 < counts.background; b0++) {
-        if (b0 === aetherIndex) continue;
-        expect(traitsFromSeed(seedOf([b0]), aetherMinTier - 1).background).toBe(b0);
-      }
-      expect(traitsFromSeed(seedOf([255]), 0).background).toBe(255 % counts.background);
     });
 
     it("never gives Aether below the minimum tier", () => {
@@ -101,6 +126,13 @@ describe("traitsFromSeed", () => {
           expect(traitsFromSeed(randomSeed(n), tier).background).not.toBe(aetherIndex);
         }
       }
+      for (let roll = 0; roll < 65536; roll += 7) expect(bgOf(roll, aetherMinTier - 1)).not.toBe(aetherIndex);
+    });
+
+    it("makes the rare scenes rare (about 3% each over all rolls)", () => {
+      const hits = new Map<number, number>();
+      for (let roll = 0; roll < 65536; roll++) hits.set(bgOf(roll), (hits.get(bgOf(roll)) ?? 0) + 1);
+      for (const scene of rareScenes) expect((hits.get(scene.index) ?? 0) / 65536).toBeLessThan(0.035);
     });
   });
 

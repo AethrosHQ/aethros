@@ -7,14 +7,14 @@ import { UrnSprite } from "@/components/UrnSprite";
 import { tierInfo } from "@/lib/tiers";
 
 // Curated seeds so the hero always shows the same three Shades, derived and composed exactly like
-// minted ones. Bytes 0-7 pick the traits (see lib/traits.ts):
+// minted ones. Bytes 0-8 pick the traits (see lib/traits.ts):
 //   Epic       Ichor, Toga, Laser eyes, Bull Horns, Lyre
 //   Mythic     Aether, Linen, Diamond eyes, Laurel, Owl Pendant
 //   Legendary  Temple, Gilded, Green Candle eyes, Hermes Wings, Hourglass
 const SAMPLES: Array<{ seed: `0x${string}`; tier: number; tilt: string }> = [
   { seed: "0x0305040a00ffff015ade0b10e3a92f9c6a14ffe08a3cc2b81e7f80bff6ff0b10", tier: 2, tilt: "-rotate-3 translate-y-8" },
   { seed: "0x21000601060000005ade0b10e3a92f9c6a14ffe08a3cc2b81e7f80bff6ff0b10", tier: 4, tilt: "z-10 scale-110" },
-  { seed: "0x0707020800ffff055ade0b10e3a92f9c6a14ffe08a3cc2b81e7f80bff6ff0b10", tier: 3, tilt: "rotate-3 translate-y-8" },
+  { seed: "0x0107020800ffff05c8de0b10e3a92f9c6a14ffe08a3cc2b81e7f80bff6ff0b10", tier: 3, tilt: "rotate-3 translate-y-8" },
 ];
 
 const STEPS = [
