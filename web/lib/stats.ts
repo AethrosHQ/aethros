@@ -3,6 +3,7 @@
 import { harvestPoolAbi, shadeNftAbi, summoningUrnAbi } from "./abi";
 import { tryDeployment } from "./contracts";
 import { revertName } from "./errors";
+import { advanceCursor, resolveStartBlock, type LogCursor } from "./logs";
 import { publicClient } from "./shade";
 
 const multicall3Abi = [
@@ -44,6 +45,10 @@ export type Stats =
       poolUndistributed: string;
       lastHarvest: string;
       harvestCount: string;
+      /** Commits ever made (one per summon transaction). */
+      summons: string;
+      /** HYPE distributed to Shades by every harvest so far, net of bounties; null if the log scan failed. */
+      harvestPaid: string | null;
       leaderboard: LeaderEntry[];
     };
 
@@ -79,7 +84,7 @@ async function load(): Promise<Snapshot> {
 
   // Taken before any read, so a client can scan Transfer logs from here to catch anything newer.
   const block = await publicClient.getBlockNumber();
-  const [price, waveCap, reserved, maxPerTx, paused, closed, reserve, escrowed, freeReserve, totalMinted, undistributed, lastHarvest, harvestCount] =
+  const [price, waveCap, reserved, maxPerTx, paused, closed, reserve, escrowed, freeReserve, totalMinted, undistributed, lastHarvest, harvestCount, commitCount] =
     await publicClient.multicall({
       allowFailure: false,
       contracts: [
@@ -96,8 +101,10 @@ async function load(): Promise<Snapshot> {
         { ...pool, functionName: "undistributed" },
         { ...pool, functionName: "lastHarvest" },
         { ...pool, functionName: "harvestCount" },
+        { ...urn, functionName: "commitCount" },
       ],
     });
+  const harvestPaid = await harvestPaidOut(d.pool, resolveStartBlock(process.env.NEXT_PUBLIC_START_BLOCK, d.deployBlock), block);
 
   const ids = Array.from({ length: Number(totalMinted) }, (_, i) => BigInt(i + 1));
   const perShade = ids.length
@@ -174,9 +181,31 @@ async function load(): Promise<Snapshot> {
     poolUndistributed: undistributed.toString(),
     lastHarvest: lastHarvest.toString(),
     harvestCount: harvestCount.toString(),
+    summons: commitCount.toString(),
+    harvestPaid: harvestPaid === null ? null : harvestPaid.toString(),
     leaderboard,
   };
   return { stats, holdings: { block, byOwner } };
+}
+
+/** Running total of Harvested amounts, kept per pool so each refresh only scans new blocks. */
+let harvestScan: { pool: string; cursor: LogCursor<bigint> } | undefined;
+
+async function harvestPaidOut(pool: `0x${string}`, start: bigint, latest: bigint): Promise<bigint | null> {
+  const event = harvestPoolAbi.find((x) => x.type === "event" && x.name === "Harvested")!;
+  try {
+    const prev = harvestScan?.pool === pool ? harvestScan.cursor : undefined;
+    const cursor = await advanceCursor(prev, start, latest, async (fromBlock, toBlock) => {
+      const logs = await publicClient.getLogs({ address: pool, event, fromBlock, toBlock, strict: true });
+      return logs.map((l) => l.args.amount);
+    });
+    const total = cursor.items.reduce((a, b) => a + b, 0n);
+    // Keep one running sum instead of every amount.
+    harvestScan = { pool, cursor: { scannedTo: cursor.scannedTo, items: [total] } };
+    return total;
+  } catch {
+    return null; // the headline stats still load; this one figure shows as unavailable
+  }
 }
 
 let memo: { at: number; value: Promise<Snapshot> } | undefined;

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { formatHype } from "@/lib/format";
+import { tierInfo } from "@/lib/tiers";
 
 export function Panel({ children, className = "", as: Tag = "section", ...rest }: {
   children: ReactNode;
@@ -8,37 +9,75 @@ export function Panel({ children, className = "", as: Tag = "section", ...rest }
 } & Record<string, unknown>) {
   return (
     <Tag className={`panel ${className}`} {...rest}>
-      <span className="panel-edge" aria-hidden />
       {children}
     </Tag>
   );
 }
 
-/** HYPE amount with the ◈ glyph used on the cards. */
-export function Hype({ wei, decimals = 4, className = "" }: { wei: bigint | undefined; decimals?: number; className?: string }) {
+/** HYPE amount: the ◈ glyph, the value in mono, an optional unit. Plain text colour, never gold. */
+export function Hype({ wei, decimals = 4, unit = true, className = "" }: {
+  wei: bigint | undefined;
+  decimals?: number;
+  unit?: boolean;
+  className?: string;
+}) {
   return (
-    <span className={`tabular whitespace-nowrap ${className}`}>
-      <span aria-hidden className="mr-1 text-ghost/80">◈</span>
+    <span className={`whitespace-nowrap font-mono tabular-nums ${className}`}>
+      <span aria-hidden className="mr-1 text-fg-faint">◈</span>
       {wei === undefined ? "—" : formatHype(wei, decimals, true)}
-      <span className="ml-1 text-[0.7em] tracking-widest text-mist-muted">HYPE</span>
+      {unit && <span className="ml-1.5 text-[0.62em] tracking-[0.04em] text-fg-faint">HYPE</span>}
     </span>
   );
 }
 
+/** Label over a mono value, with an optional caption. */
 export function Stat({ label, children, hint, small }: { label: string; children: ReactNode; hint?: ReactNode; small?: boolean }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <span className="label-caps">{label}</span>
-      <span className={`font-display font-semibold text-mist ${small ? "text-base sm:text-lg" : "text-xl sm:text-2xl"}`}>{children}</span>
-      {hint && <span className="text-xs text-mist-faint">{hint}</span>}
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <dt className="label">{label}</dt>
+      <dd className={`font-mono tabular-nums text-fg ${small ? "text-base" : "text-xl sm:text-2xl"}`}>{children}</dd>
+      {hint && <dd className="text-xs text-fg-faint">{hint}</dd>}
     </div>
   );
 }
 
+/** A HYPE amount sized for a Figure: small faint glyph, big number. */
+export function FigureHype({ value }: { value: string | null | undefined }) {
+  if (value == null) return <>—</>;
+  return (
+    <>
+      <span aria-hidden className="mr-2 align-[0.12em] text-[0.55em] text-fg-faint">◈</span>
+      {formatHype(BigInt(value), 2, true)}
+      <span className="sr-only"> HYPE</span>
+    </>
+  );
+}
+
+/** Large figure for stats rows: big mono number over a small grey caption. */
+export function Figure({ label, children, hint }: { label: string; children: ReactNode; hint?: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-3 p-5 sm:p-6">
+      <dt className="label">{label}</dt>
+      <dd className="truncate font-mono text-[26px] font-light leading-none tracking-tight text-fg tabular-nums sm:text-[34px]">
+        {children}
+      </dd>
+      {hint && <dd className="text-xs text-fg-faint">{hint}</dd>}
+    </div>
+  );
+}
+
+/** Thin progress line. */
 export function Meter({ value, label }: { value: number; label: string }) {
   return (
-    <div className="meter" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value)}>
-      <span style={{ width: `${value}%` }} />
+    <div
+      className="relative h-[3px] w-full overflow-hidden rounded-full bg-line"
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(value)}
+    >
+      <span className="absolute inset-y-0 left-0 block rounded-full bg-accent" style={{ width: `${value}%` }} />
     </div>
   );
 }
@@ -46,23 +85,72 @@ export function Meter({ value, label }: { value: number; label: string }) {
 export function Notice({ tone = "info", children }: { tone?: "info" | "error" | "success"; children: ReactNode }) {
   const cls =
     tone === "error"
-      ? "border-rekt/50 bg-rekt/10 text-red-200"
+      ? "border-down/40 bg-down/[0.06] text-[#FFA198]"
       : tone === "success"
-        ? "border-ghost/50 bg-ghost/10 text-ghost-soft"
-        : "border-night-line bg-night-900/70 text-mist-muted";
+        ? "border-up/40 bg-up/[0.06] text-[#7EE787]"
+        : "border-line bg-raised/50 text-fg-muted";
   return (
-    <p role={tone === "error" ? "alert" : "status"} className={`border px-3 py-2 text-sm ${cls}`}>
+    <p role={tone === "error" ? "alert" : "status"} className={`rounded-md border px-3 py-2.5 text-[13px] leading-relaxed ${cls}`}>
       {children}
     </p>
   );
 }
 
-export function PageTitle({ kicker, title, children }: { kicker: string; title: string; children?: ReactNode }) {
+/** Page header: mono breadcrumb, sans headline (one serif italic word), one line of grey copy. */
+export function PageTitle({ kicker, title, children, aside }: { kicker: string; title: ReactNode; children?: ReactNode; aside?: ReactNode }) {
   return (
-    <header className="mb-8 sm:mb-10">
-      <p className="label-caps text-ghost">{kicker}</p>
-      <h1 className="mt-2 text-3xl font-bold sm:text-5xl">{title}</h1>
-      {children && <div className="mt-3 max-w-2xl text-mist-muted">{children}</div>}
+    <header className="mb-10 flex flex-col gap-6 border-b border-line pb-8 sm:mb-12 md:flex-row md:items-end md:justify-between">
+      <div className="max-w-2xl">
+        <p className="label">{kicker}</p>
+        <h1 className="mt-3 text-[34px] leading-[1.05] tracking-tightest sm:text-[46px]">{title}</h1>
+        {children && <div className="mt-4 text-[15px] leading-relaxed text-fg-muted">{children}</div>}
+      </div>
+      {aside}
     </header>
   );
+}
+
+/** Section heading for long pages. */
+export function SectionHead({ index, label, title, children }: { index: string; label: string; title: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="mb-8 grid gap-4 md:grid-cols-[200px_1fr] md:gap-10">
+      <p className="label pt-2">
+        <span className="text-fg-muted">{index}</span> <span aria-hidden>/</span> {label}
+      </p>
+      <div className="max-w-2xl">
+        <h2 className="text-[28px] leading-[1.1] tracking-tightest sm:text-[36px]">{title}</h2>
+        {children && <div className="mt-3 text-[15px] leading-relaxed text-fg-muted">{children}</div>}
+      </div>
+    </div>
+  );
+}
+
+export function TierDot({ tier, className = "" }: { tier: number; className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={`inline-block h-2 w-2 shrink-0 rounded-full ${className}`}
+      style={{ background: tierInfo(tier).color }}
+    />
+  );
+}
+
+/** Tier dot plus the tier name as a tiny mono label. */
+export function TierTag({ tier, className = "" }: { tier: number; className?: string }) {
+  return (
+    <span className={`inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.08em] text-fg-muted ${className}`}>
+      <TierDot tier={tier} />
+      {tierInfo(tier).name}
+    </span>
+  );
+}
+
+/** Status dot used in the ticker and status rows. */
+export function StatusDot({ tone }: { tone: "live" | "idle" | "warn" }) {
+  const c = tone === "live" ? "bg-up" : tone === "warn" ? "bg-down" : "bg-fg-faint";
+  return <span aria-hidden className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${c} ${tone === "live" ? "animate-blink" : ""}`} />;
+}
+
+export function Skeleton({ className = "" }: { className?: string }) {
+  return <div className={`animate-pulse rounded-lg border border-line bg-surface ${className}`} aria-busy="true" />;
 }

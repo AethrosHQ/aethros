@@ -9,7 +9,7 @@ import { activeChain } from "./chain";
 import { useAddresses, useDeployment } from "./deployment-context";
 import { friendlyError } from "./errors";
 import { ARBSYS_ADDRESS, arbSysAbi } from "./arbsys";
-import { advanceCursor, resolveStartBlock, scanLogs, uniqueIds, type LogCursor } from "./logs";
+import { advanceCursor, advanceRecent, resolveStartBlock, scanLogs, uniqueIds, type LogCursor } from "./logs";
 import { commitStatus, type CommitStatus, type UrnState } from "./summon";
 
 /** First block for log scans: NEXT_PUBLIC_START_BLOCK, else the recorded deploy block, else 0. */
@@ -292,6 +292,42 @@ export function useUnrevealedCommits(user: `0x${string}` | undefined) {
         }))
         .filter((c) => c.status !== "revealed")
         .sort((a, b) => (a.id < b.id ? -1 : 1));
+    },
+  });
+}
+
+export type RecentSummon = { id: bigint; tokenIds: bigint[]; tiers: number[]; block: bigint };
+
+export const RECENT_SUMMONS = 8;
+
+/**
+ * The latest revealed summons across all users, from `Revealed` logs. The first load walks
+ * backward until it has RECENT_SUMMONS events; later polls only read new blocks. The ticker
+ * and the Summon page share this query.
+ */
+export function useRecentSummons() {
+  const { urn } = useAddresses();
+  const client = usePublicClient();
+  const start = useStartBlock();
+  return useQuery({
+    queryKey: ["recent-summons", urn, start.toString()],
+    enabled: !!client,
+    refetchInterval: 12_000,
+    queryFn: async (): Promise<RecentSummon[]> => {
+      const c = client!;
+      const latest = await c.getBlockNumber();
+      const key = `revealed:${c.chain.id}:${urn.toLowerCase()}:${start}`;
+      const cursor = await advanceRecent<RecentSummon>(getCursor(key), start, latest, RECENT_SUMMONS, async (fromBlock, toBlock) => {
+        const logs = await c.getContractEvents({ address: urn, abi: summoningUrnAbi, eventName: "Revealed", fromBlock, toBlock, strict: true });
+        return logs.map((l) => ({
+          id: l.args.id,
+          tokenIds: [...l.args.tokenIds],
+          tiers: l.args.tiers.map((t) => Number(t)),
+          block: l.blockNumber,
+        }));
+      });
+      setCursor(key, cursor);
+      return [...cursor.items].reverse();
     },
   });
 }

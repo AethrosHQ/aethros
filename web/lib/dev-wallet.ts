@@ -17,7 +17,7 @@ export const devWallet = (): Wallet => ({
   id: "anvil-dev",
   name: "Anvil dev account",
   iconUrl: "/brand/logo.svg",
-  iconBackground: "#0a0f22",
+  iconBackground: "#131922",
   createConnector: (walletDetails) =>
     createConnector((config) => {
       const base = mock({ accounts: [DEV_ACCOUNT], features: { reconnect: true, defaultConnected: true } })(config);

@@ -1,33 +1,43 @@
-import "@fontsource/cinzel/600.css";
-import "@fontsource/cinzel/700.css";
-import "@fontsource/cinzel/900.css";
-import "@fontsource-variable/manrope";
-import "@fontsource/jetbrains-mono/500.css";
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
+import { Ticker } from "@/components/Ticker";
 import { tryDeployment } from "@/lib/contracts";
+import { GeistMono, GeistSans, InstrumentSerif } from "./fonts";
 import { Providers } from "./providers";
 
+const TITLE = "Aethros · HYPE-backed Shades on Elysium";
+const DESCRIPTION =
+  "Commit-reveal gacha on Elysium. Each Shade is an ERC-6551 account that holds HYPE and can only be emptied by Ascend.";
+
+const site = process.env.NEXT_PUBLIC_SITE_URL;
+
 export const metadata: Metadata = {
-  title: { default: "AETHROS · Shades of Elysium", template: "%s · AETHROS" },
-  description: "Summon Shades of fallen traders on Elysium. Every Shade carries real HYPE in a locked wallet.",
+  ...(site ? { metadataBase: new URL(site) } : {}),
+  title: { default: TITLE, template: "%s · Aethros" },
+  description: DESCRIPTION,
+  openGraph: { title: TITLE, description: DESCRIPTION, siteName: "Aethros", type: "website" },
+  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
 };
 
-export const viewport: Viewport = { themeColor: "#04060d" };
+export const viewport: Viewport = { themeColor: "#07090D" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable} ${InstrumentSerif.variable}`}>
       <body>
-        <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:bg-night-800 focus:px-4 focus:py-2">
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-raised focus:px-4 focus:py-2"
+        >
           Skip to content
         </a>
         <Providers deployment={tryDeployment()}>
           <SiteHeader />
-          <main id="main" className="mx-auto w-full max-w-6xl px-4 pt-8 sm:px-6 sm:pt-12">
+          <Ticker />
+          <main id="main" className="mx-auto w-full max-w-page px-4 pt-10 sm:px-6 sm:pt-14">
             {children}
           </main>
           <SiteFooter />

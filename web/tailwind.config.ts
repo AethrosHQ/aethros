@@ -1,33 +1,46 @@
 import type { Config } from "tailwindcss";
 
+// One calm, technical palette: near-black canvas, hairline borders, one cyan accent.
+// Tier colours live in lib/tiers.ts and only ever appear as small data dots next to the art.
 const config: Config = {
   content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}", "./lib/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
-        abyss: "#04060d",
-        night: { 950: "#060914", 900: "#0a0f22", 800: "#10183a", 700: "#18224a", line: "#212c56" },
-        ghost: { DEFAULT: "#5eead4", soft: "#99f6e4", deep: "#14b8a6", dim: "#0f4c48" },
-        obol: { DEFAULT: "#d9a23a", light: "#f6d36b", deep: "#8a5a12" },
-        aether: { DEFAULT: "#d9fbff", glow: "#7fefff" },
-        mist: { DEFAULT: "#e7ecf7", muted: "#97a3c4", faint: "#5d6990" },
-        rekt: "#f87171",
+        canvas: "#07090D",
+        surface: "#0D1117",
+        raised: "#131922",
+        line: { DEFAULT: "#1E2632", strong: "#263040" },
+        fg: { DEFAULT: "#E6EDF3", muted: "#8B96A5", faint: "#5B6573" },
+        accent: { DEFAULT: "#7FE7F2", dim: "#2A4A50" },
+        up: "#3FB950",
+        down: "#F85149",
       },
       fontFamily: {
-        display: ["Cinzel", "Georgia", "serif"],
-        sans: ["'Manrope Variable'", "system-ui", "sans-serif"],
-        mono: ["'JetBrains Mono'", "ui-monospace", "monospace"],
+        sans: ["var(--font-geist-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
+        mono: ["var(--font-geist-mono)", "ui-monospace", "SFMono-Regular", "monospace"],
+        serif: ["var(--font-serif)", "Georgia", "serif"],
+      },
+      maxWidth: {
+        page: "1200px",
+      },
+      letterSpacing: {
+        tightest: "-0.035em",
       },
       keyframes: {
-        float: { "0%,100%": { transform: "translateY(0)" }, "50%": { transform: "translateY(-10px)" } },
-        drift: { "0%": { transform: "translateY(0)", opacity: "0" }, "20%": { opacity: "0.9" }, "100%": { transform: "translateY(-120px)", opacity: "0" } },
-        shimmer: { "0%": { backgroundPosition: "-200% 0" }, "100%": { backgroundPosition: "200% 0" } },
-        spin: { to: { transform: "rotate(360deg)" } },
+        "tile-in": {
+          "0%": { opacity: "0", transform: "scale(0.96)" },
+          "100%": { opacity: "1", transform: "scale(1)" },
+        },
+        "fade-in": { "0%": { opacity: "0" }, "100%": { opacity: "1" } },
+        "ring-spin": { to: { transform: "rotate(360deg)" } },
+        blink: { "0%,100%": { opacity: "1" }, "50%": { opacity: "0.35" } },
       },
       animation: {
-        float: "float 6s ease-in-out infinite",
-        shimmer: "shimmer 3s linear infinite",
-        "spin-slow": "spin 14s linear infinite",
+        "tile-in": "tile-in 420ms cubic-bezier(.2,.7,.2,1) both",
+        "fade-in": "fade-in 400ms ease-out both",
+        "ring-spin": "ring-spin 240s linear infinite",
+        blink: "blink 2.4s ease-in-out infinite",
       },
     },
   },

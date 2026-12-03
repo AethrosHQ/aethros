@@ -9,15 +9,22 @@ import { DeploymentProvider } from "@/lib/deployment-context";
 import { wagmiConfig } from "@/lib/wagmi";
 
 const theme = darkTheme({
-  accentColor: "#d9a23a",
-  accentColorForeground: "#04060d",
+  accentColor: "#E6EDF3",
+  accentColorForeground: "#07090D",
   borderRadius: "small",
   fontStack: "system",
   overlayBlur: "small",
 });
-theme.colors.modalBackground = "#0a0f22";
-theme.colors.connectButtonBackground = "#10183a";
-theme.fonts.body = "'Manrope Variable', system-ui, sans-serif";
+theme.colors.modalBackground = "#0D1117";
+theme.colors.modalBorder = "#1E2632";
+theme.colors.generalBorder = "#1E2632";
+theme.colors.actionButtonSecondaryBackground = "#131922";
+theme.colors.connectButtonBackground = "#131922";
+theme.colors.modalBackdrop = "rgba(7, 9, 13, 0.72)";
+theme.colors.modalText = "#E6EDF3";
+theme.colors.modalTextSecondary = "#8B96A5";
+theme.shadows.dialog = "none";
+theme.fonts.body = "var(--font-geist-sans), system-ui, sans-serif";
 
 export function Providers({ deployment, children }: { deployment: Deployment | null; children: ReactNode }) {
   const [queryClient] = useState(
@@ -26,7 +33,7 @@ export function Providers({ deployment, children }: { deployment: Deployment | n
   return (
     <WagmiProvider config={wagmiConfig}>
       <QueryClientProvider client={queryClient}>
-        <RainbowKitProvider theme={theme} modalSize="compact" appInfo={{ appName: "AETHROS" }}>
+        <RainbowKitProvider theme={theme} modalSize="compact" appInfo={{ appName: "Aethros" }}>
           <DeploymentProvider value={deployment}>{children}</DeploymentProvider>
         </RainbowKitProvider>
       </QueryClientProvider>

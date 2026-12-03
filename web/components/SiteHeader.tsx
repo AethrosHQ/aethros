@@ -1,65 +1,92 @@
 "use client";
-import { ConnectButton } from "@rainbow-me/rainbowkit";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { network } from "@/lib/chain";
+import { DOCS_URL, X_URL } from "@/lib/links";
+import { LogoMark } from "./LogoMark";
+import { WalletButton } from "./WalletButton";
 
-const NAV = [
+const NAV: Array<{ href: string; label: string; external?: boolean }> = [
+  { href: "/", label: "Explore" },
   { href: "/summon", label: "Summon" },
   { href: "/shades", label: "My Shades" },
   { href: "/harvest", label: "Harvest" },
   { href: "/collection", label: "Collection" },
+  { href: DOCS_URL, label: "Docs", external: true },
 ];
+
+function isActive(path: string | null, href: string) {
+  if (!path) return false;
+  return href === "/" ? path === "/" : path.startsWith(href);
+}
+
+function XIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden fill="currentColor">
+      <path d="M17.75 3h3.07l-6.7 7.66L22 21h-6.17l-4.83-6.32L5.47 21H2.4l7.17-8.2L2 3h6.33l4.37 5.77L17.75 3Zm-1.08 16.2h1.7L7.4 4.7H5.58l11.09 14.5Z" />
+    </svg>
+  );
+}
+
+function Tabs({ path, mobile }: { path: string | null; mobile?: boolean }) {
+  return (
+    <>
+      {NAV.map((n) => {
+        const active = !n.external && isActive(path, n.href);
+        const cls = `relative shrink-0 whitespace-nowrap text-[13.5px] transition-colors ${
+          mobile ? "px-3 py-3" : "flex h-14 items-center px-3"
+        } ${active ? "text-fg" : "text-fg-muted hover:text-fg"}`;
+        const bar = active && <span aria-hidden className="absolute inset-x-3 bottom-0 h-px bg-accent" />;
+        return n.external ? (
+          <a key={n.href} href={n.href} target="_blank" rel="noopener noreferrer" className={cls}>
+            {n.label}
+            <span aria-hidden className="ml-1 text-fg-faint">↗</span>
+          </a>
+        ) : (
+          <Link key={n.href} href={n.href} aria-current={active ? "page" : undefined} className={cls}>
+            {n.label}
+            {bar}
+          </Link>
+        );
+      })}
+    </>
+  );
+}
 
 export function SiteHeader() {
   const path = usePathname();
   return (
-    <header className="sticky top-0 z-40 border-b border-night-line/70 bg-abyss/80 backdrop-blur-md">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-        <Link href="/" className="flex items-center gap-3" aria-label="AETHROS home">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/logo.svg" alt="" width={32} height={32} className="h-8 w-8" />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/wordmark.svg" alt="AETHROS" width={114} height={16} className="hidden h-4 w-auto sm:block" />
-        </Link>
-        <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
-          {NAV.map((n) => {
-            const active = path?.startsWith(n.href);
-            return (
-              <Link
-                key={n.href}
-                href={n.href}
-                aria-current={active ? "page" : undefined}
-                className={`px-3 py-2 font-display text-[13px] font-semibold uppercase tracking-[0.14em] transition ${
-                  active ? "text-obol-light" : "text-mist-muted hover:text-mist"
-                }`}
-              >
-                {n.label}
-              </Link>
-            );
-          })}
-        </nav>
-        <div className="flex items-center gap-3">
-          {network === "anvil" && <span className="label-caps hidden text-obol-light sm:inline">Local fork</span>}
-          <ConnectButton showBalance={false} chainStatus="icon" accountStatus={{ smallScreen: "avatar", largeScreen: "address" }} />
+    <header className="sticky top-0 z-40 border-b border-line bg-canvas/85 backdrop-blur-md">
+      <div className="mx-auto flex h-14 max-w-page items-center justify-between gap-4 px-4 sm:px-6">
+        <div className="flex min-w-0 items-center gap-8">
+          <Link href="/" className="flex shrink-0 items-center gap-2.5" aria-label="Aethros home">
+            <LogoMark className="h-[22px] w-[22px]" />
+            <span className="text-[17px] font-semibold tracking-[-0.03em] text-fg">aethros</span>
+          </Link>
+          <nav aria-label="Main" className="hidden items-center lg:flex">
+            <Tabs path={path} />
+          </nav>
+        </div>
+        <div className="flex items-center gap-2 sm:gap-3">
+          {network === "anvil" && (
+            <span className="hidden rounded border border-line px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-fg-muted sm:inline">
+              Local fork
+            </span>
+          )}
+          <a
+            href={X_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Aethros on X"
+            className="hidden h-9 w-9 items-center justify-center rounded-md text-fg-muted transition-colors hover:text-fg sm:flex"
+          >
+            <XIcon />
+          </a>
+          <WalletButton />
         </div>
       </div>
-      <nav aria-label="Main mobile" className="flex gap-1 overflow-x-auto border-t border-night-line/60 px-2 md:hidden">
-        {NAV.map((n) => {
-          const active = path?.startsWith(n.href);
-          return (
-            <Link
-              key={n.href}
-              href={n.href}
-              aria-current={active ? "page" : undefined}
-              className={`shrink-0 px-3 py-2.5 font-display text-[12px] font-semibold uppercase tracking-[0.12em] ${
-                active ? "text-obol-light" : "text-mist-muted"
-              }`}
-            >
-              {n.label}
-            </Link>
-          );
-        })}
+      <nav aria-label="Main mobile" className="no-scrollbar flex overflow-x-auto border-t border-line px-1 lg:hidden">
+        <Tabs path={path} mobile />
       </nav>
     </header>
   );
