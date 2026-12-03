@@ -1,99 +1,142 @@
 {
-  "size": 48,
+  "size": 1024,
   "order": [
     "background",
     "aura",
-    "body",
-    "outfit",
+    "shroud",
     "eyes",
-    "mouth",
+    "obol",
     "head",
+    "neck",
     "item"
   ],
   "counts": {
-    "background": 6,
+    "background": 9,
     "aura": 5,
-    "body": 5,
-    "outfit": 6,
-    "eyes": 5,
-    "mouth": 5,
-    "head": 6,
-    "item": 6
+    "shroud": 8,
+    "eyes": 10,
+    "obol": 5,
+    "head": 11,
+    "neck": 9,
+    "item": 7
   },
   "names": {
     "background": [
-      "Elysian Fields",
-      "River Lethe",
-      "Ruined Trading Floor",
-      "Golden Temple",
-      "Aether Sky",
-      "Glitch Void"
+      "Styx",
+      "Asphodel",
+      "Lethe",
+      "Ichor",
+      "Ash",
+      "Elysium",
+      "Trading Floor Ruins",
+      "Temple",
+      "Aether"
     ],
     "aura": [
       "None",
-      "Faint",
-      "Glow",
-      "Aether",
-      "Radiant"
+      "Faint Halo",
+      "Wisp Flames",
+      "Gold Rim",
+      "Radiance"
     ],
-    "body": [
-      "Teal",
-      "Violet",
-      "Ash",
-      "Gold",
-      "Liquidated Red"
-    ],
-    "outfit": [
+    "shroud": [
+      "Linen",
+      "Burial Wrap",
+      "Torn Suit-Shroud",
+      "Hoplite Cloak",
+      "Pit Jacket Drape",
       "Toga",
-      "Torn Suit",
-      "Hoodie",
-      "Hoplite Armor",
-      "Pit Jacket",
-      "Burial Shroud"
+      "Margin Tape",
+      "Gilded"
     ],
     "eyes": [
-      "Hollow Glow",
-      "Green Candles",
-      "Red Candles",
-      "Laser Shades",
-      "Rekt"
+      "Hollow",
+      "Rekt X",
+      "Green Candle",
+      "Red Candle",
+      "Laser",
+      "Weeping Wick",
+      "Diamond",
+      "Sleepless",
+      "Charts",
+      "Closed"
     ],
-    "mouth": [
-      "Obol Coin",
-      "Cigar",
-      "Mask",
-      "Gold Grin",
-      "Wail"
+    "obol": [
+      "Bronze Obol",
+      "Silver Drachma",
+      "Electrum",
+      "Gold Stater",
+      "Radiant Aether Coin"
     ],
     "head": [
+      "None",
       "Laurel",
-      "Greek Helm",
-      "Headset",
-      "Bucket Hat",
+      "Hoplite Crest",
+      "Asphodel Crown",
       "Charon Hood",
-      "Asphodel Crown"
+      "Headset",
+      "Olive Wreath",
+      "Broken Halo",
+      "Hermes Wings",
+      "Wolf Pelt",
+      "Bull Horns"
+    ],
+    "neck": [
+      "None",
+      "Toe Tag",
+      "Chain of Debt",
+      "Ticker Ribbon",
+      "Wax Seal",
+      "Pomegranate",
+      "Owl Pendant",
+      "Shackle",
+      "Ledger Scroll"
     ],
     "item": [
-      "Chart Scroll",
+      "None",
+      "Lamp",
       "Lyre",
       "Cracked Phone",
       "Labrys",
-      "Oil Lamp",
-      "Obol Pouch"
+      "Oar",
+      "Hourglass"
     ]
   },
   "rules": {
     "auraIndexEqualsTier": true,
-    "auraNoneIndex": 0,
-    "goldBody": {
-      "layer": "body",
-      "index": 3,
-      "minTier": 3,
+    "obolIndexEqualsTier": true,
+    "background": {
+      "aetherIndex": 8,
+      "aetherMinTier": 4,
+      "rareSceneIndices": [
+        6,
+        7
+      ],
       "fallbackIndex": 0
     },
-    "obol": {
-      "layer": "mouth",
-      "index": 0
+    "shroud": {
+      "gildedIndex": 7,
+      "gildedMinTier": 3,
+      "fallbackIndex": 0
+    },
+    "noneIndex": {
+      "head": 0,
+      "neck": 0,
+      "item": 0
+    },
+    "itemNoneWeightBps": 4000,
+    "accessoryCap": {
+      "layers": [
+        "head",
+        "neck",
+        "item"
+      ],
+      "max": 2,
+      "dropOrder": [
+        "neck",
+        "item",
+        "head"
+      ]
     }
   }
 }
