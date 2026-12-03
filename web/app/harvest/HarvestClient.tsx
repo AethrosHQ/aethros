@@ -40,7 +40,7 @@ export function HarvestClient() {
       <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
         <Panel className="relative flex flex-col items-center justify-center gap-4 overflow-hidden px-6 py-12 text-center">
           <Motes count={timing?.ready ? 24 : 10} />
-          <span className="label-pixel relative">{timing?.ready ? "The fields are ripe" : "Next harvest in"}</span>
+          <span className="label-caps relative">{timing?.ready ? "The fields are ripe" : "Next harvest in"}</span>
           <p
             className={`relative font-display text-5xl font-black tabular sm:text-7xl ${timing?.ready ? "text-aether" : "text-mist"}`}
             aria-live="off"
@@ -131,7 +131,7 @@ function RecentHarvests({ pool }: { pool: `0x${string}` }) {
         <div className="mt-4 overflow-x-auto">
           <table className="w-full min-w-[480px] text-sm">
             <thead>
-              <tr className="label-pixel text-left">
+              <tr className="label-caps text-left">
                 <th scope="col" className="py-2 font-normal">When</th>
                 <th scope="col" className="py-2 text-right font-normal">Distributed</th>
                 <th scope="col" className="py-2 text-right font-normal">Bounty</th>

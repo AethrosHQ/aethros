@@ -7,7 +7,7 @@ export function LiveStats() {
   const deployed = useDeployment();
   const { data: s, isError } = useStats();
   if (!deployed) {
-    return <p className="label-pixel text-ghost">Launching soon · Genesis wave of 333 Shades</p>;
+    return <p className="label-caps text-ghost">Launching soon · Genesis wave of 333 Shades</p>;
   }
   if (isError) return <p className="text-sm text-mist-faint">Live stats are unavailable right now.</p>;
   const ready = s && s.launched;

@@ -2,7 +2,7 @@ import "@fontsource/cinzel/600.css";
 import "@fontsource/cinzel/700.css";
 import "@fontsource/cinzel/900.css";
 import "@fontsource-variable/manrope";
-import "@fontsource/silkscreen/400.css";
+import "@fontsource/jetbrains-mono/500.css";
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";

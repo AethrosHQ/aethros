@@ -6,11 +6,15 @@ import { Panel } from "@/components/ui";
 import { UrnSprite } from "@/components/UrnSprite";
 import { tierInfo } from "@/lib/tiers";
 
-// Fixed seeds so the hero always shows the same three Shades, composed from the real layers.
+// Curated seeds so the hero always shows the same three Shades, derived and composed exactly like
+// minted ones. Bytes 0-7 pick the traits (see lib/traits.ts):
+//   Epic       Ichor, Toga, Laser eyes, Bull Horns, Lyre
+//   Mythic     Aether, Linen, Diamond eyes, Laurel, Owl Pendant
+//   Legendary  Temple, Gilded, Green Candle eyes, Hermes Wings, Hourglass
 const SAMPLES: Array<{ seed: `0x${string}`; tier: number; tilt: string }> = [
-  { seed: "0x02010a05031c4e000000000000000000000000000000000000000000000000aa", tier: 2, tilt: "-rotate-6 translate-y-6" },
-  { seed: "0x04030400002a03000000000000000000000000000000000000000000000000bb", tier: 4, tilt: "z-10 scale-110" },
-  { seed: "0x03000301010f05000000000000000000000000000000000000000000000000cc", tier: 3, tilt: "rotate-6 translate-y-6" },
+  { seed: "0x0305040a00ffff015ade0b10e3a92f9c6a14ffe08a3cc2b81e7f80bff6ff0b10", tier: 2, tilt: "-rotate-3 translate-y-8" },
+  { seed: "0x21000601060000005ade0b10e3a92f9c6a14ffe08a3cc2b81e7f80bff6ff0b10", tier: 4, tilt: "z-10 scale-110" },
+  { seed: "0x0707020800ffff055ade0b10e3a92f9c6a14ffe08a3cc2b81e7f80bff6ff0b10", tier: 3, tilt: "rotate-3 translate-y-8" },
 ];
 
 const STEPS = [
@@ -36,7 +40,7 @@ export default function Home() {
     <div className="flex flex-col gap-24">
       <section className="relative grid items-center gap-12 lg:grid-cols-[1.05fr_1fr]">
         <div className="relative z-10 flex flex-col gap-6">
-          <p className="label-pixel text-ghost">Shades on Elysium · gas in HYPE</p>
+          <p className="label-caps text-ghost">Shades on Elysium · gas in HYPE</p>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/brand/wordmark.svg" alt="AETHROS" width={294} height={40} className="h-auto w-full max-w-[440px]" />
           <p className="max-w-xl font-display text-2xl leading-snug text-mist sm:text-3xl">
@@ -65,9 +69,9 @@ export default function Home() {
               return (
                 <figure key={i} className={`aura aura-${s.tier} transition-transform ${s.tilt}`}>
                   {s.tier >= 3 && <span className={`rays rays-${s.tier}`} aria-hidden />}
-                  <div className="panel p-2" style={{ boxShadow: `inset 0 0 0 2px ${t.color}` }}>
-                    <ShadeArt seed={s.seed} tier={s.tier} label={`A sample ${t.name} Shade`} className="w-24 sm:w-36" />
-                    <figcaption className="mt-2 text-center font-pixel text-[10px] uppercase tracking-[0.2em]" style={{ color: t.color }}>
+                  <div className="p-[3px]" style={{ background: `linear-gradient(135deg, ${t.hi}, ${t.color} 30%, ${t.lo} 55%, ${t.color} 80%, ${t.hi})` }}>
+                    <ShadeArt seed={s.seed} tier={s.tier} label={`A sample ${t.name} Shade`} className="w-28 sm:w-44" />
+                    <figcaption className="bg-[#0B1020] py-1.5 text-center font-display text-[10px] font-bold uppercase tracking-[0.24em] sm:text-xs" style={{ color: t.color }}>
                       {t.name}
                     </figcaption>
                   </div>
@@ -85,7 +89,7 @@ export default function Home() {
       <section className="grid items-center gap-10 md:grid-cols-[auto_1fr]">
         <UrnSprite className="mx-auto h-48 w-auto md:h-64" glow />
         <div className="max-w-2xl">
-          <p className="label-pixel text-obol-light">The lore</p>
+          <p className="label-caps text-obol-light">The lore</p>
           <h2 className="mt-2 text-3xl font-bold sm:text-4xl">The Shades of Elysium</h2>
           <p className="mt-4 leading-relaxed text-mist-muted">
             They were traders once. Liquidated, rugged, rekt, they drifted down to the underworld and stayed there as
@@ -98,7 +102,7 @@ export default function Home() {
       </section>
 
       <section>
-        <p className="label-pixel text-ghost">How it works</p>
+        <p className="label-caps text-ghost">How it works</p>
         <h2 className="mt-2 text-3xl font-bold sm:text-4xl">Summon. Harvest. Ascend.</h2>
         <ol className="mt-8 grid gap-6 md:grid-cols-3">
           {STEPS.map((s) => (

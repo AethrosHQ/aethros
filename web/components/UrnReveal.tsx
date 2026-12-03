@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { tierInfo } from "@/lib/tiers";
 import { Motes } from "./Motes";
-import { ShadeCardImage } from "./ShadeCard";
+import { DownloadPfp, ShadeCardImage } from "./ShadeCard";
 import { UrnSprite } from "./UrnSprite";
 
 export type RevealedShade = { id: bigint; tier: number };
@@ -92,11 +92,12 @@ export function UrnReveal({ shades, onClose }: { shades: RevealedShade[]; onClos
                   )}
                   <ShadeCardImage id={s.id} tier={s.tier} className="w-full" priority />
                   <div className="text-center">
-                    <p className="font-pixel text-xs uppercase tracking-[0.2em]" style={{ color: t.color, textShadow: s.tier >= 3 ? `0 0 12px ${t.color}` : undefined }}>
+                    <p className="font-mono text-xs uppercase tracking-[0.2em]" style={{ color: t.color, textShadow: s.tier >= 3 ? `0 0 12px ${t.color}` : undefined }}>
                       {t.name}
                     </p>
                     <p className="font-display text-sm text-mist-muted">Shade #{s.id.toString()}</p>
                   </div>
+                  <DownloadPfp id={s.id} />
                 </li>
               );
             })}

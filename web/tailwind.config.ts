@@ -16,7 +16,7 @@ const config: Config = {
       fontFamily: {
         display: ["Cinzel", "Georgia", "serif"],
         sans: ["'Manrope Variable'", "system-ui", "sans-serif"],
-        pixel: ["Silkscreen", "ui-monospace", "monospace"],
+        mono: ["'JetBrains Mono'", "ui-monospace", "monospace"],
       },
       keyframes: {
         float: { "0%,100%": { transform: "translateY(0)" }, "50%": { transform: "translateY(-10px)" } },

@@ -36,7 +36,7 @@ export function DisclaimerGate({ children }: { children: ReactNode }) {
 
   return (
     <Panel className="mx-auto max-w-2xl p-6 sm:p-10">
-      <p className="label-pixel text-obol-light">Before you summon</p>
+      <p className="label-caps text-obol-light">Before you summon</p>
       <h2 className="mt-2 text-2xl font-bold sm:text-3xl">Read this first</h2>
       <ul className="mt-5 space-y-2 text-sm leading-relaxed text-mist-muted">
         <li>Every summon is random. Most Shades are Common and hold less HYPE than you paid.</li>

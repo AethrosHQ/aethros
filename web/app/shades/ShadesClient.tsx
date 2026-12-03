@@ -41,7 +41,7 @@ export function ShadesClient() {
     return (
       <div className="grid grid-cols-2 gap-6 md:grid-cols-3 lg:grid-cols-4" aria-busy="true">
         {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="aspect-[600/840] animate-pulse rounded-[14px] bg-night-900/60" />
+          <div key={i} className="aspect-square animate-pulse rounded-[6px] bg-night-900/60" />
         ))}
       </div>
     );
@@ -140,7 +140,7 @@ function AscendDialog({ shade, onClose }: { shade: OwnedShade; onClose: () => vo
     >
       <div className="panel flex flex-col gap-5 p-6 sm:p-8">
         <span className="panel-edge" aria-hidden />
-        <p className="label-pixel text-aether">Ascend</p>
+        <p className="label-caps text-aether">Ascend</p>
         <h2 id="ascend-title" className="text-2xl font-bold">
           {done ? `Shade #${shade.id} has ascended` : `Release Shade #${shade.id}?`}
         </h2>

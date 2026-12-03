@@ -11,7 +11,7 @@
   --obol-light: #f6d36b;
   --aether: #d9fbff;
   --aether-glow: #7fefff;
-  --step: 6px; /* pixel-corner step */
+  --step: 6px; /* chamfered-corner cut */
 }
 
 @layer base {
@@ -47,13 +47,12 @@
 }
 
 @layer components {
-  /* Stepped "pixel" corners shared by panels and buttons. */
+  /* Chamfered, cut-stone corners shared by panels and buttons. */
   .px-corners {
     clip-path: polygon(
-      0 var(--step), var(--step) var(--step), var(--step) 0,
-      calc(100% - var(--step)) 0, calc(100% - var(--step)) var(--step), 100% var(--step),
-      100% calc(100% - var(--step)), calc(100% - var(--step)) calc(100% - var(--step)), calc(100% - var(--step)) 100%,
-      var(--step) 100%, var(--step) calc(100% - var(--step)), 0 calc(100% - var(--step))
+      var(--step) 0, calc(100% - var(--step)) 0, 100% var(--step),
+      100% calc(100% - var(--step)), calc(100% - var(--step)) 100%,
+      var(--step) 100%, 0 calc(100% - var(--step)), 0 var(--step)
     );
   }
   .panel {
@@ -73,8 +72,8 @@
     mask-composite: exclude;
     padding: 1px;
   }
-  .label-pixel {
-    @apply font-pixel text-[10px] uppercase tracking-[0.18em] text-mist-muted;
+  .label-caps {
+    @apply font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-mist-muted;
   }
   .btn {
     @apply inline-flex items-center justify-center gap-2 px-5 py-3 font-display text-sm font-bold uppercase tracking-[0.16em] transition px-corners;
@@ -105,10 +104,6 @@
     @apply btn text-abyss;
     background: linear-gradient(180deg, #d9fbff, #7fefff 60%, #38bdf8);
     box-shadow: 0 0 28px rgba(127, 239, 255, 0.35);
-  }
-  .pixelated {
-    image-rendering: pixelated;
-    image-rendering: crisp-edges;
   }
   .text-aether {
     color: var(--aether);

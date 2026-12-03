@@ -186,7 +186,7 @@ export function SummonClient() {
         <UrnSprite className="relative h-64 w-auto animate-float sm:h-80" glow />
         <div className="relative mt-6 w-full max-w-xs">
           <div className="mb-2 flex justify-between text-xs">
-            <span className="label-pixel">{state.waveCap <= 333 ? "Genesis wave" : "Wave"}</span>
+            <span className="label-caps">{state.waveCap <= 333 ? "Genesis wave" : "Wave"}</span>
             <span className="tabular text-mist-muted">
               {state.reserved.toString()} / {state.waveCap}
             </span>
@@ -199,13 +199,13 @@ export function SummonClient() {
       <Panel className="flex flex-col gap-6 p-5 sm:p-8">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <span className="label-pixel">Price per Shade</span>
+            <span className="label-caps">Price per Shade</span>
             <p className="mt-1 font-display text-3xl font-bold">
               <Hype wei={state.price} />
             </p>
           </div>
           <fieldset>
-            <legend className="label-pixel mb-2">How many</legend>
+            <legend className="label-caps mb-2">How many</legend>
             <div className="flex items-center gap-1" role="radiogroup" aria-label="Number of Shades">
               {Array.from({ length: maxPerTx }, (_, i) => i + 1).map((v) => (
                 <button
@@ -231,7 +231,7 @@ export function SummonClient() {
               Odds are &ldquo;up to&rdquo;: a tier the Reserve cannot cover right now is capped to the highest available one.
             </caption>
             <thead>
-              <tr className="label-pixel text-left">
+              <tr className="label-caps text-left">
                 <th scope="col" className="py-2 font-normal">Tier</th>
                 <th scope="col" className="py-2 text-right font-normal">Odds</th>
                 <th scope="col" className="py-2 text-right font-normal">Wallet</th>
@@ -374,7 +374,7 @@ function ConfirmingPanel({
       <Motes count={10} />
       <UrnSprite className="h-44 w-auto" glow />
       <div>
-        <p className="label-pixel text-ghost">Sent</p>
+        <p className="label-caps text-ghost">Sent</p>
         <h2 className="mt-2 text-2xl font-bold sm:text-3xl">
           Confirming your summon of {pendingTx.count} Shade{pendingTx.count > 1 ? "s" : ""}
         </h2>
@@ -536,7 +536,7 @@ function PendingPanel({ commit, onRevealed }: { commit: PendingCommit; onReveale
       <Motes count={16} />
       <UrnSprite className="urn-shake h-44 w-auto [animation-duration:0.6s]" glow />
       <div>
-        <p className="label-pixel text-ghost">The Urn stirs</p>
+        <p className="label-caps text-ghost">The Urn stirs</p>
         <h2 className="mt-2 text-2xl font-bold sm:text-3xl">
           Summoning {commit.count} Shade{commit.count > 1 ? "s" : ""}
         </h2>

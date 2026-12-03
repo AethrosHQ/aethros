@@ -28,7 +28,7 @@ export function Hype({ wei, decimals = 4, className = "" }: { wei: bigint | unde
 export function Stat({ label, children, hint, small }: { label: string; children: ReactNode; hint?: ReactNode; small?: boolean }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <span className="label-pixel">{label}</span>
+      <span className="label-caps">{label}</span>
       <span className={`font-display font-semibold text-mist ${small ? "text-base sm:text-lg" : "text-xl sm:text-2xl"}`}>{children}</span>
       {hint && <span className="text-xs text-mist-faint">{hint}</span>}
     </div>
@@ -60,7 +60,7 @@ export function Notice({ tone = "info", children }: { tone?: "info" | "error" | 
 export function PageTitle({ kicker, title, children }: { kicker: string; title: string; children?: ReactNode }) {
   return (
     <header className="mb-8 sm:mb-10">
-      <p className="label-pixel text-ghost">{kicker}</p>
+      <p className="label-caps text-ghost">{kicker}</p>
       <h1 className="mt-2 text-3xl font-bold sm:text-5xl">{title}</h1>
       {children && <div className="mt-3 max-w-2xl text-mist-muted">{children}</div>}
     </header>

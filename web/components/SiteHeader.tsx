@@ -40,7 +40,7 @@ export function SiteHeader() {
           })}
         </nav>
         <div className="flex items-center gap-3">
-          {network === "anvil" && <span className="label-pixel hidden text-obol-light sm:inline">Local fork</span>}
+          {network === "anvil" && <span className="label-caps hidden text-obol-light sm:inline">Local fork</span>}
           <ConnectButton showBalance={false} chainStatus="icon" accountStatus={{ smallScreen: "avatar", largeScreen: "address" }} />
         </div>
       </div>

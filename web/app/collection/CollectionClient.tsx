@@ -69,7 +69,7 @@ export function CollectionClient() {
         <Panel className="flex flex-col gap-5 p-5 sm:p-8">
           <h2 className="text-xl font-bold">Wave</h2>
           <div className="flex items-baseline justify-between">
-            <span className="label-pixel">{s.waveCap <= 333 ? "Genesis" : "Current wave"}</span>
+            <span className="label-caps">{s.waveCap <= 333 ? "Genesis" : "Current wave"}</span>
             <span className="tabular text-mist">
               {s.reserved} / {s.waveCap}
             </span>
@@ -111,7 +111,7 @@ export function CollectionClient() {
                   <div className="min-w-0 text-sm">
                     <p className="font-display font-semibold">
                       <span className="hidden text-mist-faint lg:inline">{i + 1}. </span>#{e.id}{" "}
-                      <span className="label-pixel" style={{ color: t.color }}>
+                      <span className="label-caps" style={{ color: t.color }}>
                         {t.name}
                       </span>
                     </p>

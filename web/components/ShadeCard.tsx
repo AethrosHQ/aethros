@@ -12,6 +12,19 @@ export type ShadeCardData = {
   harvests?: number;
 };
 
+/** The frameless 1024 px avatar of a Shade, saved as shade-0003.png. */
+export function DownloadPfp({ id, className = "" }: { id: bigint; className?: string }) {
+  const file = `shade-${id.toString().padStart(4, "0")}.png`;
+  return (
+    <a href={`/api/pfp/${id}`} download={file} className={`btn-ghost !px-3 !py-2 !text-[11px] ${className}`}>
+      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6">
+        <path d="M6 1.5v6.5M3 5.5 6 8.5l3-3M1.5 10.5h9" />
+      </svg>
+      Download PFP
+    </a>
+  );
+}
+
 /** The dynamic card image for a minted Shade, with its tier aura. */
 export function ShadeCardImage({ id, tier, version, className = "", priority = false }: {
   id: bigint;
@@ -28,10 +41,10 @@ export function ShadeCardImage({ id, tier, version, className = "", priority = f
       <img
         src={`/api/card/${id}${version ? `?v=${version}` : ""}`}
         alt={`Shade #${id}, ${t.name}`}
-        width={600}
-        height={840}
+        width={1000}
+        height={1000}
         loading={priority ? "eager" : "lazy"}
-        className="block h-auto w-full rounded-[14px] shadow-[0_20px_60px_rgba(0,0,0,0.6)]"
+        className="block aspect-square h-auto w-full rounded-[6px] shadow-[0_20px_60px_rgba(0,0,0,0.6)]"
       />
     </div>
   );
@@ -65,7 +78,7 @@ export function ShadeCard({
         <span className="panel-edge" aria-hidden />
         <div className="flex items-baseline justify-between gap-2">
           <span className="font-display text-lg font-bold">#{shade.id.toString()}</span>
-          <span className="label-pixel" style={{ color: t.color }}>
+          <span className="label-caps" style={{ color: t.color }}>
             {t.name}
           </span>
         </div>
@@ -85,6 +98,7 @@ export function ShadeCard({
           <dt className="text-mist-faint">Harvests</dt>
           <dd className="text-right text-mist-muted tabular">{shade.harvests ?? 0}</dd>
         </dl>
+        <DownloadPfp id={shade.id} className="w-full" />
         {(onToggle || onAscend) && (
           <div className="flex items-center justify-between gap-2 border-t border-night-line pt-3">
             {onToggle && (
