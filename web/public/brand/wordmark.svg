@@ -1,24 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 294 40" width="294" height="40" role="img" aria-label="AETHROS">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 288 40" width="288" height="40" role="img" aria-label="AETHROS">
   <title>AETHROS</title>
-  <g fill="#d9a23a">
+  <!-- Lapidary capitals: one stroke weight, square serifs, no fills -->
+  <g fill="none" stroke="#E3A92F" stroke-width="3.4" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="10">
     <!-- A -->
-    <path d="M0 40 L14 0 H22 L36 40 H29.5 L18 7.14 L6.5 40 Z"/>
-    <rect x="8" y="25" width="20" height="5"/>
-    <!-- R leg -->
-    <path d="M183 23 H191 L200 40 H192 Z"/>
-  </g>
-  <g fill="none" stroke="#d9a23a" stroke-width="6" stroke-linejoin="miter" stroke-linecap="butt">
+    <path transform="translate(6 0)" d="M0 36L11.7 4H14.3L26 36M4.1 26H21.9M-4 36H4M22 36H30"/>
     <!-- E -->
-    <path d="M74 3 H51 V37 H74 M51 20 H71"/>
+    <path transform="translate(53 0)" d="M0 4V36M-4 4H20M0 20H15M-4 36H21M20 4V9.5M21 36V30.5"/>
     <!-- T -->
-    <path d="M86 3 H116 M101 3 V40"/>
+    <path transform="translate(87.8 0)" d="M0 4H26M1.7 4V9.5M24.3 4V9.5M13 4V36M9 36H17"/>
     <!-- H -->
-    <path d="M131 0 V40 M155 0 V40 M131 20 H155"/>
+    <path transform="translate(130.8 0)" d="M0 4V36M24 4V36M0 20H24M-4 4H4M20 4H28M-4 36H4M20 36H28"/>
     <!-- R -->
-    <path d="M173 40 V3 H187 A10 10 0 0 1 187 23 H173"/>
+    <path transform="translate(175.8 0)" d="M0 4V36M-4 4H11A8.5 8.5 0 0 1 11 21H0M9 21L22 36M-4 36H4M17.6 36H27.2"/>
     <!-- O -->
-    <circle cx="232" cy="20" r="17"/>
+    <path transform="translate(217.8 0)" d="M32 20A16 16 0 1 1 0 20A16 16 0 1 1 32 20Z"/>
     <!-- S -->
-    <path d="M289.88 7.9 A12 8.5 0 1 0 279 20 A12 8.5 0 1 1 268.12 32.1"/>
+    <path transform="translate(264.6 0)" d="M19.4 9C17.2 5.6 14 4 10.4 4C5.2 4 1.6 6.9 1.6 11.6C1.6 22.4 19.6 17.4 19.6 28.2C19.6 33.2 15.6 36 10.2 36C5.8 36 2.4 34.2 0.4 30.4M19.4 4V9.6M0.6 36V30.4"/>
   </g>
 </svg>

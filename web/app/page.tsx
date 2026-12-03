@@ -42,7 +42,7 @@ export default function Home() {
         <div className="relative z-10 flex flex-col gap-6">
           <p className="label-caps text-ghost">Shades on Elysium · gas in HYPE</p>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/wordmark.svg" alt="AETHROS" width={294} height={40} className="h-auto w-full max-w-[440px]" />
+          <img src="/brand/wordmark.svg" alt="AETHROS" width={288} height={40} className="h-auto w-full max-w-[440px]" />
           <p className="max-w-xl font-display text-2xl leading-snug text-mist sm:text-3xl">
             Summon the souls of fallen traders. Every Shade carries <span className="text-aether">real HYPE</span> in a
             wallet it can never spend.

@@ -14,7 +14,6 @@ import { Providers } from "./providers";
 export const metadata: Metadata = {
   title: { default: "AETHROS · Shades of Elysium", template: "%s · AETHROS" },
   description: "Summon Shades of fallen traders on Elysium. Every Shade carries real HYPE in a locked wallet.",
-  icons: { icon: "/brand/logo.svg" },
 };
 
 export const viewport: Viewport = { themeColor: "#04060d" };

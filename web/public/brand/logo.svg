@@ -1,16 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="AETHROS">
   <title>AETHROS</title>
-  <!-- the obol: a gold coin rim around the underworld night -->
-  <circle cx="32" cy="32" r="31" fill="#d9a23a"/>
-  <circle cx="32" cy="32" r="27.5" fill="#a8701a"/>
-  <circle cx="32" cy="32" r="25.5" fill="#0b1226"/>
-  <!-- the aether above -->
-  <path d="M32 7.5 L33.4 11.6 L37.5 13 L33.4 14.4 L32 18.5 L30.6 14.4 L26.5 13 L30.6 11.6 Z" fill="#e6fbff"/>
-  <!-- the Shade rising, biting its fare -->
-  <path d="M21 50 V31 A11 11 0 0 1 43 31 V50 L39.33 46 L35.67 50 L32 46 L28.33 50 L24.67 46 Z" fill="#3cc2b8"/>
-  <path d="M21 50 V31 A11 11 0 0 1 32 20 V24 A7 7 0 0 0 25 31 V46 L24.67 46 Z" fill="#7ee8da"/>
-  <ellipse cx="27.5" cy="31" rx="2.6" ry="3.4" fill="#0b1226"/>
-  <ellipse cx="36.5" cy="31" rx="2.6" ry="3.4" fill="#0b1226"/>
-  <circle cx="32" cy="39.5" r="4" fill="#f2cc6a"/>
-  <circle cx="32" cy="39.5" r="1.6" fill="#a8701a"/>
+  <!-- The struck obol: a hand-struck, irregular gold flan with a thin ink rim -->
+  <path d="M33.6 2.4C46.4 2.8 57.6 11.2 60.6 23.2C61.1 24.6 61.3 26 61.4 27.4C62.6 41.4 54.6 55.6 40.6 60C27.4 64 12.4 58.6 5.6 46C-0.4 34.4 3 18.2 13.6 9.6C19 5.2 26 2.2 33.6 2.4Z" fill="#E3A92F" stroke="#0B1020" stroke-width="2.4" stroke-linejoin="round"/>
+  <!-- cel shadow on the lower right of the flan -->
+  <path d="M58.4 30.4C58.8 42.6 52 53.4 40.2 57.4C29 61 16.4 57.6 9.8 48.4C19.2 55.2 31.2 56.4 40.8 52.6C51 48.6 57.2 40.4 58.4 30.4Z" fill="#9C6A14"/>
+  <!-- highlight on the upper left edge -->
+  <path d="M8.4 27C9.4 17.6 16 9.4 25.4 6.4C20.2 10.2 15 15.4 12.4 21.4C11.2 24 10 25.8 8.4 27Z" fill="#FFE08A"/>
+  <!-- a hairline edge split from the strike -->
+  <path d="M61 25.6L57.6 26.6L56.4 28.8" fill="none" stroke="#0B1020" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- the struck field: an off-centre die ring -->
+  <path d="M33 9C44.2 8.8 53.6 17.2 54.6 28.4C55.6 40 47.8 51.6 35.8 53.6C24.2 55.6 12.8 48.6 10.6 37C8.6 26.4 13.6 15.6 23.2 11.2C26.2 9.8 29.6 9.1 33 9Z" fill="none" stroke="#9C6A14" stroke-width="1.6"/>
+  <!-- the Shade in relief: cast shadow, raised hooded teardrop, hood opening, void face, two eyes -->
+  <path d="M31.6 14.8C39 14.8 43.4 20.2 43.4 27.4C43.4 35.2 42.6 41.4 48 50.2C39.6 50.6 32.4 49.4 26.6 46C22.2 43.4 20 38.2 20 31.4V26.8C20 19.8 24.6 14.8 31.6 14.8Z" fill="#9C6A14" transform="translate(2 2)"/>
+  <path d="M31.6 14.8C39 14.8 43.4 20.2 43.4 27.4C43.4 35.2 42.6 41.4 48 50.2C39.6 50.6 32.4 49.4 26.6 46C22.2 43.4 20 38.2 20 31.4V26.8C20 19.8 24.6 14.8 31.6 14.8Z" fill="#FFE08A" stroke="#0B1020" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M42.6 33.4C43 39.6 44.2 44.8 48 50.2C42.6 50.4 37.8 50 33.4 48.8C38.6 47.6 42.6 42 42.6 33.4Z" fill="#E3A92F"/>
+  <ellipse cx="31.4" cy="28" rx="9" ry="8.2" fill="#E3A92F"/>
+  <ellipse cx="31.4" cy="28.4" rx="7" ry="6.4" fill="#0B1020"/>
+  <circle cx="28.6" cy="28.8" r="1.7" fill="#BFF6FF"/>
+  <circle cx="34.2" cy="28.8" r="1.7" fill="#BFF6FF"/>
 </svg>
