@@ -1,13 +1,12 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
 import { usePublicClient, useSwitchChain } from "wagmi";
-import { Motes } from "@/components/Motes";
-import { Hype, Notice, Panel, Stat } from "@/components/ui";
+import { Hype, Notice, Panel, Skeleton, Stat } from "@/components/ui";
 import { harvestPoolAbi } from "@/lib/abi";
 import { activeChain } from "@/lib/chain";
 import { useAddresses } from "@/lib/deployment-context";
-import { formatCountdown, shortAddress } from "@/lib/format";
-import { bountyPreview, harvestTiming } from "@/lib/harvest";
+import { formatCountdown, formatHype, shortAddress } from "@/lib/format";
+import { bountyPreview, HARVEST_INTERVAL, harvestTiming } from "@/lib/harvest";
 import { getCursor, setCursor, txLabel, useChainNow, useContractTx, usePoolState, useStartBlock, useWalletState } from "@/lib/hooks";
 import { advanceRecent } from "@/lib/logs";
 
@@ -22,7 +21,7 @@ export function HarvestClient() {
   const { switchChain } = useSwitchChain();
 
   if (isError) return <Notice tone="error">Could not reach Elysium. Check your connection and refresh.</Notice>;
-  if (!state) return <div className="h-80 animate-pulse bg-night-900/40" aria-busy="true" />;
+  if (!state) return <Skeleton className="h-80" />;
 
   const timing = chainNow === null ? null : harvestTiming(state.lastHarvest, chainNow);
   const bounty = bountyPreview(state.undistributed);
@@ -35,52 +34,78 @@ export function HarvestClient() {
   else if (timing && !timing.ready) blocked = "The next harvest is not open yet.";
   else if (empty) blocked = "Nothing to harvest: the pool has no undistributed HYPE yet.";
 
+  // Share of the 24 h interval already elapsed, for the thin progress line under the countdown.
+  const elapsed = timing === null ? 0 : timing.ready ? 100 : Math.max(0, Math.min(100, 100 - (timing.remaining / HARVEST_INTERVAL) * 100));
+  const lastLabel =
+    state.lastHarvest === 0n
+      ? "The pool has never been harvested."
+      : `Last harvest ${new Date(Number(state.lastHarvest) * 1000).toLocaleString()} · ${state.harvestCount.toString()} so far`;
+
   return (
-    <div className="flex flex-col gap-8">
-      <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
-        <Panel className="relative flex flex-col items-center justify-center gap-4 overflow-hidden px-6 py-12 text-center">
-          <Motes count={timing?.ready ? 24 : 10} />
-          <span className="label-caps relative">{timing?.ready ? "The fields are ripe" : "Next harvest in"}</span>
+    <div className="flex flex-col gap-10">
+      <div className="grid items-stretch gap-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+        <Panel className="flex flex-col justify-between gap-10 p-6 sm:p-8">
+          <div className="flex items-center justify-between gap-4">
+            <span className="label">{timing?.ready ? "Harvest is open" : "Next harvest in"}</span>
+            <span className="font-mono text-[11.5px] text-fg-faint">interval 24 h · chain time</span>
+          </div>
           <p
-            className={`relative font-display text-5xl font-black tabular sm:text-7xl ${timing?.ready ? "text-aether" : "text-mist"}`}
+            className={`font-mono text-[52px] font-light leading-none tracking-[-0.04em] tabular-nums sm:text-[88px] ${
+              timing?.ready ? "text-up" : "text-fg"
+            }`}
             aria-live="off"
           >
-            {timing === null ? "—" : timing.ready ? "Ready" : formatCountdown(timing.remaining)}
+            {timing === null ? "--:--:--" : timing.ready ? "Open" : formatCountdown(timing.remaining)}
           </p>
-          <p className="relative text-sm text-mist-faint">
-            {state.lastHarvest === 0n
-              ? "The pool has never been harvested."
-              : `Last harvest ${new Date(Number(state.lastHarvest) * 1000).toLocaleString()} · ${state.harvestCount.toString()} so far`}
-          </p>
+          <div className="flex flex-col gap-3">
+            <div className="relative h-[3px] w-full overflow-hidden rounded-full bg-line" aria-hidden>
+              <span className={`absolute inset-y-0 left-0 rounded-full ${timing?.ready ? "bg-up" : "bg-accent"}`} style={{ width: `${elapsed}%` }} />
+            </div>
+            <p className="font-mono text-[11.5px] text-fg-faint">{lastLabel}</p>
+          </div>
         </Panel>
 
-        <Panel className="flex flex-col gap-6 p-6 sm:p-8">
-          <Stat label="Pool, undistributed">
-            <Hype wei={state.undistributed} />
-          </Stat>
-          <Stat label="Your bounty if you harvest" hint="1% of the pool, capped at 0.1 HYPE">
-            <span className="text-gold">
-              <Hype wei={bounty} />
-            </span>
-          </Stat>
-          {wallet.connected && !wallet.rightChain ? (
-            <button type="button" className="btn-ghost" onClick={() => switchChain({ chainId: activeChain.id })}>
-              Switch to Elysium
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="btn-obol !py-4"
-              disabled={!wallet.connected || !!blocked || tx.busy}
-              onClick={() => tx.run({ address: pool, abi: harvestPoolAbi, functionName: "harvest" })}
-            >
-              {txLabel(tx.status) ?? "Harvest"}
-            </button>
-          )}
-          {!wallet.connected && <Notice>Connect a wallet to harvest.</Notice>}
-          {wallet.connected && blocked && <Notice>{blocked}</Notice>}
-          {tx.error && <Notice tone="error">{tx.error}</Notice>}
-          {tx.status === "success" && <Notice tone="success">Harvested. Rewards are now pending on every Shade.</Notice>}
+        <Panel className="flex flex-col">
+          <div className="flex items-center justify-between border-b border-line px-5 py-3.5 sm:px-6">
+            <span className="text-[15px] font-medium">Harvest</span>
+            <span className="font-mono text-[11.5px] text-fg-faint">anyone can call</span>
+          </div>
+          <div className="flex flex-1 flex-col gap-5 p-5 sm:p-6">
+            <dl className="grid grid-cols-2 gap-6">
+              <Stat label="Pool, undistributed">
+                <Hype wei={state.undistributed} />
+              </Stat>
+              <Stat label="Your bounty" hint="1% of the pool, capped at 0.1 HYPE">
+                <Hype wei={bounty} />
+              </Stat>
+              <Stat small label="Harvests">
+                {state.harvestCount.toString()}
+              </Stat>
+              <Stat small label="Total weight" hint="sum of living Shade weights">
+                {state.totalWeight.toString()}
+              </Stat>
+            </dl>
+            <div className="mt-auto flex flex-col gap-3">
+              {wallet.connected && !wallet.rightChain ? (
+                <button type="button" className="btn-secondary btn-lg w-full" onClick={() => switchChain({ chainId: activeChain.id })}>
+                  Switch to Elysium
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn-primary btn-lg w-full"
+                  disabled={!wallet.connected || !!blocked || tx.busy}
+                  onClick={() => tx.run({ address: pool, abi: harvestPoolAbi, functionName: "harvest" })}
+                >
+                  {txLabel(tx.status) ?? (bounty > 0n && !blocked ? `Harvest · earn ◈ ${formatHype(bounty, 4)}` : "Harvest")}
+                </button>
+              )}
+              {!wallet.connected && <Notice>Connect a wallet to harvest.</Notice>}
+              {wallet.connected && blocked && <Notice>{blocked}</Notice>}
+              {tx.error && <Notice tone="error">{tx.error}</Notice>}
+              {tx.status === "success" && <Notice tone="success">Harvested. Rewards are now pending on every Shade.</Notice>}
+            </div>
+          </div>
         </Panel>
       </div>
 
@@ -121,40 +146,42 @@ function RecentHarvests({ pool }: { pool: `0x${string}` }) {
   });
 
   return (
-    <Panel className="p-5 sm:p-8">
-      <h2 className="text-xl font-bold">Recent harvests</h2>
-      <p className="mt-1 text-xs text-mist-faint">Distributed amounts are net of the caller&rsquo;s bounty.</p>
-      {isError && <Notice tone="error">Could not load harvest history.</Notice>}
-      {isLoading && <p className="mt-4 text-sm text-mist-faint">Reading the chain…</p>}
-      {data && data.length === 0 && <p className="mt-4 text-sm text-mist-muted">No harvests yet.</p>}
-      {data && data.length > 0 && (
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[480px] text-sm">
+    <section>
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-[17px] font-medium tracking-tight">Recent harvests</h2>
+        <span className="font-mono text-[11.5px] text-fg-faint">distributed amounts are net of the caller&rsquo;s bounty</span>
+      </div>
+      <Panel className="overflow-x-auto px-5 py-1 sm:px-6">
+        {isError && <p className="py-5 text-sm text-fg-muted">Could not load harvest history.</p>}
+        {isLoading && <p className="py-5 font-mono text-xs text-fg-faint">Reading the chain…</p>}
+        {data && data.length === 0 && <p className="py-5 text-sm text-fg-muted">No harvests yet.</p>}
+        {data && data.length > 0 && (
+          <table className="table-data min-w-[520px]">
             <thead>
-              <tr className="label-caps text-left">
-                <th scope="col" className="py-2 font-normal">When</th>
-                <th scope="col" className="py-2 text-right font-normal">Distributed</th>
-                <th scope="col" className="py-2 text-right font-normal">Bounty</th>
-                <th scope="col" className="py-2 text-right font-normal">Caller</th>
+              <tr>
+                <th scope="col">When</th>
+                <th scope="col" className="!text-right">Distributed</th>
+                <th scope="col" className="!text-right">Bounty</th>
+                <th scope="col" className="!text-right">Caller</th>
               </tr>
             </thead>
             <tbody>
               {data.map((h) => (
-                <tr key={h.key} className="border-t border-night-line/70">
-                  <td className="py-2.5 text-mist-muted">{new Date(h.time * 1000).toLocaleString()}</td>
-                  <td className="py-2.5 text-right text-mist">
+                <tr key={h.key}>
+                  <td className="font-mono text-[12.5px] text-fg-muted">{new Date(h.time * 1000).toLocaleString()}</td>
+                  <td className="num text-fg">
                     <Hype wei={h.amount} />
                   </td>
-                  <td className="py-2.5 text-right text-mist-muted">
-                    <Hype wei={h.bounty} />
+                  <td className="num text-fg-muted">
+                    <Hype wei={h.bounty} unit={false} />
                   </td>
-                  <td className="py-2.5 text-right font-mono text-xs text-mist-muted">{shortAddress(h.caller)}</td>
+                  <td className="num text-xs text-fg-muted">{shortAddress(h.caller)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
-      )}
-    </Panel>
+        )}
+      </Panel>
+    </section>
   );
 }

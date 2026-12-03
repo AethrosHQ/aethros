@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { Panel } from "./ui";
 
 const KEY = "aethros.disclaimer.v1";
 
@@ -28,6 +27,7 @@ export function DisclaimerGate({ children }: { children: ReactNode }) {
   const [accepted, setAccepted] = useState<boolean | null>(null);
   const [ticked, setTicked] = useState(false);
   const id = useId();
+  const titleId = useId();
 
   useEffect(() => setAccepted(readAccepted()), []);
 
@@ -35,38 +35,59 @@ export function DisclaimerGate({ children }: { children: ReactNode }) {
   if (accepted) return <>{children}</>;
 
   return (
-    <Panel className="mx-auto max-w-2xl p-6 sm:p-10">
-      <p className="label-caps text-obol-light">Before you summon</p>
-      <h2 className="mt-2 text-2xl font-bold sm:text-3xl">Read this first</h2>
-      <ul className="mt-5 space-y-2 text-sm leading-relaxed text-mist-muted">
-        <li>Every summon is random. Most Shades are Common and hold less HYPE than you paid.</li>
-        <li>On average a Shade holds 0.85× the summon price. There is no guaranteed profit.</li>
-        <li>Higher tiers can be temporarily unavailable when the Reserve is low; the odds are &ldquo;up to&rdquo;.</li>
-        <li>The contracts are unaudited. Only use HYPE you can afford to lose.</li>
-      </ul>
-      <form
-        className="mt-6 flex flex-col gap-5"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!ticked) return;
-          storeAccepted();
-          setAccepted(true);
-        }}
+    <div className="flex justify-center py-4 sm:py-10">
+      <section
+        aria-labelledby={titleId}
+        className="w-full max-w-[520px] animate-fade-in overflow-hidden rounded-xl border border-line-strong bg-surface"
       >
-        <label htmlFor={id} className="flex cursor-pointer items-start gap-3 border border-night-line bg-night-950/60 p-4 text-sm text-mist">
-          <input
-            id={id}
-            type="checkbox"
-            checked={ticked}
-            onChange={(e) => setTicked(e.target.checked)}
-            className="mt-0.5 h-5 w-5 shrink-0 accent-[#d9a23a]"
-          />
-          <span>{DISCLAIMER_TEXT}</span>
-        </label>
-        <button type="submit" className="btn-obol self-start" disabled={!ticked}>
-          Enter the Urn
-        </button>
-      </form>
-    </Panel>
+        <div className="border-b border-line px-6 py-3.5">
+          <span className="label">Before you summon</span>
+        </div>
+        <div className="px-6 py-6">
+          <h2 id={titleId} className="text-[22px] tracking-tight">
+            Read this first
+          </h2>
+          <ul className="mt-4 space-y-2.5 text-[14px] leading-relaxed text-fg-muted">
+            {[
+              "Every summon is random. Most Shades are Common and hold less HYPE than you paid.",
+              "On average a Shade holds 0.85× the summon price. There is no guaranteed profit.",
+              "Higher tiers can be temporarily unavailable when the Reserve is low; the odds are “up to”.",
+              "The contracts are unaudited. Only use HYPE you can afford to lose.",
+            ].map((t) => (
+              <li key={t} className="flex gap-3">
+                <span aria-hidden className="mt-[9px] h-px w-3 shrink-0 bg-fg-faint" />
+                <span>{t}</span>
+              </li>
+            ))}
+          </ul>
+          <form
+            className="mt-6 flex flex-col gap-5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!ticked) return;
+              storeAccepted();
+              setAccepted(true);
+            }}
+          >
+            <label
+              htmlFor={id}
+              className="flex cursor-pointer items-start gap-3 rounded-md border border-line bg-canvas p-4 text-[13.5px] leading-relaxed text-fg"
+            >
+              <input
+                id={id}
+                type="checkbox"
+                checked={ticked}
+                onChange={(e) => setTicked(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[#7FE7F2]"
+              />
+              <span>{DISCLAIMER_TEXT}</span>
+            </label>
+            <button type="submit" className="btn-primary w-full" disabled={!ticked}>
+              Accept and continue
+            </button>
+          </form>
+        </div>
+      </section>
+    </div>
   );
 }

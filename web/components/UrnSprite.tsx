@@ -2,7 +2,7 @@ import { useId } from "react";
 
 // The Summoning Urn in the Porcelain style: an amphora drawn with one ink line, flat cel shading
 // (one shadow tone per material), a cyan rim light from the Aether above, and a gold meander band.
-// `half` draws only the left or right half (the shards of the reveal), on the same canvas.
+// Used small and static in the summon status panels.
 
 export const URN_W = 120;
 export const URN_H = 160;
@@ -27,39 +27,17 @@ const FOOT_PATH = "M45 137H75L80 150C70 153 50 153 40 150Z";
 const key = (x: number) => `M${x} 91V81H${x + 9}V88H${x + 4}V85`;
 const MEANDER = Array.from({ length: 10 }, (_, i) => key(2 + i * 12)).join("");
 
-export function UrnSprite({
-  className = "",
-  half,
-  cracked = false,
-  glow = false,
-}: {
-  className?: string;
-  half?: "left" | "right";
-  cracked?: boolean;
-  glow?: boolean;
-}) {
+export function UrnSprite({ className = "" }: { className?: string }) {
   const id = useId().replace(/:/g, "");
   const bodyClip = `urn-body-${id}`;
-  const halfClip = `urn-half-${id}`;
   return (
-    <svg
-      viewBox={`0 0 ${URN_W} ${URN_H}`}
-      className={className}
-      role="img"
-      aria-label="The Summoning Urn"
-      style={glow ? { filter: "drop-shadow(0 0 12px rgba(127,239,255,0.5))" } : undefined}
-    >
+    <svg viewBox={`0 0 ${URN_W} ${URN_H}`} className={className} role="img" aria-label="The Summoning Urn">
       <defs>
         <clipPath id={bodyClip}>
           <path d={BODY_PATH} />
         </clipPath>
-        {half && (
-          <clipPath id={halfClip}>
-            <rect x={half === "left" ? 0 : URN_W / 2} y={0} width={URN_W / 2} height={URN_H} />
-          </clipPath>
-        )}
       </defs>
-      <g clipPath={half ? `url(#${halfClip})` : undefined} strokeLinejoin="round" strokeLinecap="round">
+      <g strokeLinejoin="round" strokeLinecap="round">
         {/* handles: ink outline under a body-coloured core */}
         <g fill="none">
           <path d="M50 23C32 20 24 31 30 52M70 23C88 20 96 31 90 52" stroke={INK} strokeWidth={9} />
@@ -106,23 +84,6 @@ export function UrnSprite({
         <path d={LIP_PATH} fill="none" stroke={INK} strokeWidth={LINE} />
       </g>
 
-      {cracked && (
-        <g
-          className="urn-crack"
-          clipPath={half ? `url(#${halfClip})` : undefined}
-          fill="none"
-          stroke="#F7FEFF"
-          strokeWidth={2}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          style={{ filter: "drop-shadow(0 0 3px #7fefff) drop-shadow(0 0 8px rgba(127,239,255,0.7))" }}
-        >
-          <path pathLength={60} d="M60 30L55 48L66 60L54 78L61 96L49 114L55 134" />
-          <path pathLength={60} d="M54 78L38 84L32 102" />
-          <path pathLength={60} d="M66 60L82 54L88 42" />
-          <path pathLength={60} d="M61 96L78 106L82 124" />
-        </g>
-      )}
     </svg>
   );
 }

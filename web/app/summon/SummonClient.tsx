@@ -1,10 +1,11 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { parseEventLogs } from "viem";
 import { usePublicClient, useReadContract, useSwitchChain } from "wagmi";
-import { Motes } from "@/components/Motes";
-import { Hype, Meter, Notice, Panel } from "@/components/ui";
+import { OddsTable } from "@/components/OddsTable";
+import { shadeNumber } from "@/components/ShadeCard";
+import { Hype, Meter, Notice, Panel, Skeleton, TierDot, TierTag } from "@/components/ui";
 import { UrnReveal, type RevealedShade } from "@/components/UrnReveal";
 import { UrnSprite } from "@/components/UrnSprite";
 import { summoningUrnAbi } from "@/lib/abi";
@@ -15,7 +16,9 @@ import { percent } from "@/lib/format";
 import {
   txLabel,
   useContractTx,
+  RECENT_SUMMONS,
   useNow,
+  useRecentSummons,
   useUnrevealedCommits,
   useUrnState,
   useWalletState,
@@ -33,7 +36,7 @@ import {
   summonBlockMessage,
   type StoredPending,
 } from "@/lib/summon";
-import { multLabel, oddsLabel, tierAvailability, tierInfo, tierValue } from "@/lib/tiers";
+import { tierAvailability, tierInfo } from "@/lib/tiers";
 
 type PendingCommit = Extract<StoredPending, { kind: "commit" }>;
 type PendingTx = Extract<StoredPending, { kind: "tx" }>;
@@ -105,11 +108,11 @@ export function SummonClient() {
   }, [stage]);
 
   if (isError) return <Notice tone="error">Could not reach Elysium. Check your connection and refresh.</Notice>;
-  if (isLoading || !state) return <div className="h-96 animate-pulse bg-night-900/40" aria-busy="true" />;
+  if (isLoading || !state) return <Skeleton className="h-96" />;
 
   if (revealed) {
     return (
-      <Panel className="p-2 sm:p-6">
+      <Panel className="p-5 sm:p-8">
         <UrnReveal
           shades={revealed}
           onClose={() => {
@@ -174,139 +177,165 @@ export function SummonClient() {
     if (c) track(c);
   }
 
-  return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_1.15fr]">
-      <Panel className="relative flex min-h-[360px] flex-col items-center justify-center overflow-hidden p-8">
-        <Motes count={14} />
-        <div
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3"
-          style={{ background: "radial-gradient(60% 50% at 50% 100%, rgba(127,239,255,0.18), transparent 70%)" }}
-          aria-hidden
-        />
-        <UrnSprite className="relative h-64 w-auto animate-float sm:h-80" glow />
-        <div className="relative mt-6 w-full max-w-xs">
-          <div className="mb-2 flex justify-between text-xs">
-            <span className="label-caps">{state.waveCap <= 333 ? "Genesis wave" : "Wave"}</span>
-            <span className="tabular text-mist-muted">
-              {state.reserved.toString()} / {state.waveCap}
-            </span>
-          </div>
-          <Meter value={percent(state.reserved, state.waveCap)} label="Wave progress" />
-          <p className="mt-2 text-center text-xs text-mist-faint">{waveLeft} Shades left in this wave</p>
-        </div>
-      </Panel>
+  const rows: Array<[string, ReactNode]> = [
+    ["Price per Shade", <Hype key="p" wei={state.price} />],
+    ["Quantity", <span key="q" className="font-mono">× {n}</span>],
+    [
+      "Tier floor locked",
+      maxTier === undefined ? (
+        <span key="f" className="font-mono text-fg-faint">reading…</span>
+      ) : (
+        <TierTag key="f" tier={maxTier} className="!text-fg" />
+      ),
+    ],
+    ["Expected value", <span key="e" className="font-mono">{ev === null ? "≤ 0.85×" : evLabel(ev)}</span>],
+  ];
 
-      <Panel className="flex flex-col gap-6 p-5 sm:p-8">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <span className="label-caps">Price per Shade</span>
-            <p className="mt-1 font-display text-3xl font-bold">
-              <Hype wei={state.price} />
+  return (
+    <div className="flex flex-col gap-10">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-6">
+          <Panel className="p-5 sm:p-6">
+            <div className="flex items-baseline justify-between gap-4">
+              <span className="label">{state.waveCap <= 333 ? "Genesis wave" : "Wave"}</span>
+              <span className="font-mono text-sm tabular-nums text-fg">
+                {state.reserved.toString()}
+                <span className="text-fg-faint"> / {state.waveCap}</span>
+              </span>
+            </div>
+            <div className="mt-4">
+              <Meter value={percent(state.reserved, state.waveCap)} label="Wave progress" />
+            </div>
+            <div className="mt-3 flex flex-wrap justify-between gap-x-6 gap-y-1 font-mono text-[11.5px] text-fg-faint">
+              <span>{waveLeft} left in this wave</span>
+              <span>max {maxPerTx} per summon</span>
+            </div>
+          </Panel>
+
+          <Panel className="px-5 pb-3 pt-5 sm:px-6">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-[17px] font-medium tracking-tight">Odds</h2>
+              <span className="font-mono text-[11.5px] text-fg-faint">for {n} Shade{n > 1 ? "s" : ""} · cap read every 8 s</span>
+            </div>
+            <div className="mt-2">
+              <OddsTable
+                tiers={tierAvailability(maxTier)}
+                loading={maxTier === undefined}
+                price={state.price}
+                count={n}
+                caption="Odds per tier, wallet contents, harvest weight and availability for this summon"
+              />
+            </div>
+            <p className="mt-3 text-xs leading-relaxed text-fg-faint">
+              Odds are &ldquo;up to&rdquo;: a tier the Reserve cannot cover right now is capped to the highest available one.
+            </p>
+          </Panel>
+        </div>
+
+        <Panel className="order-first flex flex-col lg:order-none lg:sticky lg:top-[120px]">
+          <div className="flex items-center justify-between border-b border-line px-5 py-3.5 sm:px-6">
+            <span className="text-[15px] font-medium">Summon</span>
+            <span className="font-mono text-[11.5px] text-fg-faint">commit → reveal</span>
+          </div>
+          <div className="flex flex-col gap-5 p-5 sm:p-6">
+            <div>
+              <span className="label">Quantity</span>
+              <div className="mt-2 flex h-12 items-stretch overflow-hidden rounded-md border border-line-strong bg-canvas">
+                <button
+                  type="button"
+                  className="w-12 text-lg text-fg-muted transition-colors hover:bg-raised hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent"
+                  onClick={() => setCount(n - 1)}
+                  disabled={n <= 1}
+                  aria-label="One fewer Shade"
+                >
+                  −
+                </button>
+                <output
+                  aria-live="polite"
+                  aria-label="Number of Shades"
+                  className="flex flex-1 items-center justify-center border-x border-line font-mono text-lg tabular-nums text-fg"
+                >
+                  {n}
+                </output>
+                <button
+                  type="button"
+                  className="w-12 text-lg text-fg-muted transition-colors hover:bg-raised hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent"
+                  onClick={() => setCount(n + 1)}
+                  disabled={n >= maxPerTx}
+                  aria-label="One more Shade"
+                >
+                  +
+                </button>
+              </div>
+              <div className="mt-2 flex gap-1.5" role="group" aria-label="Quick quantity">
+                {Array.from({ length: maxPerTx }, (_, i) => i + 1).map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    aria-pressed={n === v}
+                    onClick={() => setCount(v)}
+                    className={`h-7 flex-1 rounded border font-mono text-xs transition-colors ${
+                      n === v ? "border-accent/60 text-accent" : "border-line text-fg-faint hover:border-line-strong hover:text-fg-muted"
+                    }`}
+                  >
+                    {v}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <dl className="flex flex-col divide-y divide-line border-y border-line text-[13px]">
+              {rows.map(([k, v]) => (
+                <div key={k} className="flex items-center justify-between gap-4 py-2.5">
+                  <dt className="text-fg-muted">{k}</dt>
+                  <dd className="text-right text-fg">{v}</dd>
+                </div>
+              ))}
+            </dl>
+
+            <div className="flex items-baseline justify-between gap-4">
+              <span className="text-[13px] text-fg-muted">Total</span>
+              <span className="text-[26px] font-light tracking-tight text-fg">
+                <Hype wei={total} />
+              </span>
+            </div>
+
+            {block?.kind === "wrongChain" ? (
+              <button type="button" className="btn-secondary btn-lg w-full" onClick={() => switchChain({ chainId: activeChain.id })}>
+                Switch to Elysium
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn-primary btn-lg w-full"
+                onClick={onSummon}
+                disabled={!!block || tx.busy || maxTier === undefined || maxTierFetching}
+              >
+                {txLabel(tx.status) ??
+                  (maxTier === undefined || maxTierFetching ? "Reading the Reserve…" : `Summon ${n} Shade${n > 1 ? "s" : ""}`)}
+              </button>
+            )}
+            {block && block.kind !== "wrongChain" && <Notice>{summonBlockMessage(block)}</Notice>}
+            {notice && <Notice tone="error">{notice}</Notice>}
+            {tx.error && <Notice tone="error">{tx.error}</Notice>}
+            <p className="text-xs leading-relaxed text-fg-faint">
+              85% of the price funds the Reserve that fills Shade wallets, 10% goes to the Harvest pool and 5% to the
+              treasury.{" "}
+              {ev === null ? (
+                "Shades hold up to 0.85× the price on average."
+              ) : (
+                <>
+                  With the current cap (up to {tierInfo(maxTier!).name}) a Shade holds{" "}
+                  <span className="text-fg-muted">{evLabel(ev)}</span> the price on average
+                  {ev < 8500 ? "; it is 0.85× only when every tier is open" : ""}.
+                </>
+              )}{" "}
+              Your summon locks in the cap shown here, or fails without summoning if another summon lowers it first.
+              Results are final: there is no refund or re-roll.
             </p>
           </div>
-          <fieldset>
-            <legend className="label-caps mb-2">How many</legend>
-            <div className="flex items-center gap-1" role="radiogroup" aria-label="Number of Shades">
-              {Array.from({ length: maxPerTx }, (_, i) => i + 1).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  role="radio"
-                  aria-checked={n === v}
-                  onClick={() => setCount(v)}
-                  className={`h-11 w-11 font-display text-lg font-bold transition px-corners [--step:3px] ${
-                    n === v ? "bg-obol text-abyss shadow-[0_0_18px_rgba(246,211,107,0.45)]" : "bg-night-800 text-mist-muted hover:bg-night-700 hover:text-mist"
-                  }`}
-                >
-                  {v}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-        </div>
-
-        <div>
-          <table className="w-full text-sm">
-            <caption className="mb-2 text-left text-xs text-mist-faint">
-              Odds are &ldquo;up to&rdquo;: a tier the Reserve cannot cover right now is capped to the highest available one.
-            </caption>
-            <thead>
-              <tr className="label-caps text-left">
-                <th scope="col" className="py-2 font-normal">Tier</th>
-                <th scope="col" className="py-2 text-right font-normal">Odds</th>
-                <th scope="col" className="py-2 text-right font-normal">Wallet</th>
-                <th scope="col" className="hidden py-2 text-right font-normal sm:table-cell">Weight</th>
-                <th scope="col" className="py-2 pl-3 text-right font-normal">For {n}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {tiers.map((t) => (
-                <tr key={t.id} className="border-t border-night-line/70">
-                  <th scope="row" className="py-2.5 text-left font-display font-semibold" style={{ color: t.color }}>
-                    {t.name}
-                  </th>
-                  <td className="tabular whitespace-nowrap py-2.5 pl-2 text-right text-mist">up to {oddsLabel(t.oddsBps)}</td>
-                  <td className="py-2.5 text-right text-mist-muted">
-                    <Hype wei={tierValue(state.price, t.id)} /> <span className="hidden text-mist-faint sm:inline">({multLabel(t.multBps)})</span>
-                  </td>
-                  <td className="tabular hidden py-2.5 text-right text-mist-muted sm:table-cell">{t.weight}</td>
-                  <td className="max-w-[9rem] py-2.5 pl-3 text-right text-xs leading-snug">
-                    {maxTier === undefined ? (
-                      <span className="text-mist-faint">…</span>
-                    ) : t.available ? (
-                      <span className="text-ghost">available</span>
-                    ) : (
-                      <span className="text-obol-light">temporarily unavailable — Reserve too low</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="flex flex-col gap-3 border-t border-night-line pt-5">
-          <div className="flex items-baseline justify-between">
-            <span className="text-mist-muted">Total</span>
-            <span className="font-display text-2xl font-bold text-gold">
-              <Hype wei={total} />
-            </span>
-          </div>
-          {block?.kind === "wrongChain" ? (
-            <button type="button" className="btn-ghost w-full" onClick={() => switchChain({ chainId: activeChain.id })}>
-              Switch to Elysium
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="btn-obol w-full !py-4 !text-base"
-              onClick={onSummon}
-              disabled={!!block || tx.busy || maxTier === undefined || maxTierFetching}
-            >
-              {txLabel(tx.status) ??
-                (maxTier === undefined || maxTierFetching ? "Reading the Reserve…" : `Summon ${n} Shade${n > 1 ? "s" : ""}`)}
-            </button>
-          )}
-          {block && block.kind !== "wrongChain" && <Notice>{summonBlockMessage(block)}</Notice>}
-          {notice && <Notice tone="error">{notice}</Notice>}
-          {tx.error && <Notice tone="error">{tx.error}</Notice>}
-          <p className="text-xs leading-relaxed text-mist-faint">
-            85% of the price funds the Reserve that fills Shade wallets, 10% goes to the Harvest pool and 5% to the
-            treasury.{" "}
-            {ev === null ? (
-              "Shades hold up to 0.85× the price on average."
-            ) : (
-              <>
-                With the current cap (up to {tierInfo(maxTier!).name}) a Shade holds{" "}
-                <span className="text-mist">{evLabel(ev)}</span> the price on average
-                {ev < 8500 ? "; it is 0.85× only when every tier is open" : ""}.
-              </>
-            )}{" "}
-            Your summon locks in the cap shown here, or fails without summoning if another summon lowers it first.
-            Results are final: there is no refund or re-roll.
-          </p>
-        </div>
-      </Panel>
+        </Panel>
+      </div>
 
       {wallet.address && (
         <UnrevealedList
@@ -316,7 +345,66 @@ export function SummonClient() {
           }
         />
       )}
+
+      <RecentSummons />
     </div>
+  );
+}
+
+/** The latest reveals across every user. */
+function RecentSummons() {
+  const { data, isError, isLoading } = useRecentSummons();
+  return (
+    <section>
+      <div className="mb-3 flex items-baseline justify-between gap-4">
+        <h2 className="text-[17px] font-medium tracking-tight">Recent summons</h2>
+        <span className="font-mono text-[11.5px] text-fg-faint">all users · latest {RECENT_SUMMONS}</span>
+      </div>
+      <Panel className="overflow-x-auto px-5 py-1 sm:px-6">
+        {isError ? (
+          <p className="py-5 text-sm text-fg-muted">Could not load recent summons.</p>
+        ) : isLoading || !data ? (
+          <p className="py-5 font-mono text-xs text-fg-faint">Reading the chain…</p>
+        ) : data.length === 0 ? (
+          <p className="py-5 text-sm text-fg-muted">No summons revealed yet.</p>
+        ) : (
+          <table className="table-data">
+            <thead>
+              <tr>
+                <th scope="col">Summon</th>
+                <th scope="col">Tiers</th>
+                <th scope="col" className="hidden md:table-cell">Shades</th>
+                <th scope="col" className="!text-right">Count</th>
+                <th scope="col" className="!text-right">Block</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.map((r) => {
+                const best = r.tiers.reduce((m, t) => Math.max(m, t), 0);
+                return (
+                  <tr key={r.id.toString()}>
+                    <th scope="row" className="font-mono !text-[13px]">#{r.id.toString()}</th>
+                    <td>
+                      <span className="flex items-center gap-1.5" aria-label={r.tiers.map((t) => tierInfo(t).name).join(", ")}>
+                        {r.tiers.map((t, i) => (
+                          <TierDot key={i} tier={t} />
+                        ))}
+                        <span className="ml-1.5 hidden font-mono text-[11px] uppercase tracking-[0.06em] text-fg-muted sm:inline">
+                          {tierInfo(best).name}
+                        </span>
+                      </span>
+                    </td>
+                    <td className="hidden font-mono text-[12.5px] text-fg-muted md:table-cell">{r.tokenIds.map((id) => shadeNumber(id)).join(" ")}</td>
+                    <td className="num text-fg">{r.tokenIds.length}</td>
+                    <td className="num text-fg-muted">{r.block.toString()}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </Panel>
+    </section>
   );
 }
 
@@ -370,21 +458,71 @@ function ConfirmingPanel({
   }, [client, pendingTx.hash]);
 
   return (
-    <Panel className="relative mx-auto flex max-w-2xl flex-col items-center gap-6 overflow-hidden p-6 text-center sm:p-10">
-      <Motes count={10} />
-      <UrnSprite className="h-44 w-auto" glow />
-      <div>
-        <p className="label-caps text-ghost">Sent</p>
-        <h2 className="mt-2 text-2xl font-bold sm:text-3xl">
-          Confirming your summon of {pendingTx.count} Shade{pendingTx.count > 1 ? "s" : ""}
-        </h2>
-        <p className="mt-2 text-sm text-mist-muted">
-          Tier cap up to {tierInfo(pendingTx.maxTier).name}. You can reload this page: the summon is tracked by its
-          transaction.
-        </p>
-      </div>
-      <p className="tabular break-all text-xs text-mist-faint">tx {pendingTx.hash}</p>
+    <StatusCard label="Sent" title={`Confirming your summon of ${pendingTx.count} Shade${pendingTx.count > 1 ? "s" : ""}`}>
+      <p className="text-sm text-fg-muted">
+        Tier cap up to <TierTag tier={pendingTx.maxTier} className="!text-fg" />. You can reload this page: the summon is
+        tracked by its transaction.
+      </p>
+      <Steps
+        steps={[
+          { label: "Transaction sent", meta: `${pendingTx.hash.slice(0, 10)}…${pendingTx.hash.slice(-8)}`, state: "done" },
+          { label: "Receipt", meta: "waiting for confirmation", state: "active" },
+          { label: "Target block", meta: "set at commit", state: "todo" },
+          { label: "Reveal", meta: "by the keeper or anyone", state: "todo" },
+        ]}
+      />
+      <p className="break-all font-mono text-[11px] text-fg-faint">tx {pendingTx.hash}</p>
       {slow && <Notice>Still waiting for the receipt. Elysium may be slow right now.</Notice>}
+    </StatusCard>
+  );
+}
+
+type StepState = "done" | "active" | "todo";
+
+/** Vertical transaction tracker: one mono row per stage. */
+function Steps({ steps }: { steps: Array<{ label: string; meta?: string; state: StepState }> }) {
+  return (
+    <ol className="flex flex-col">
+      {steps.map((st, i) => (
+        <li key={i} className="relative flex gap-4 pb-5 last:pb-0">
+          {i < steps.length - 1 && (
+            <span aria-hidden className={`absolute left-[5px] top-4 h-[calc(100%-12px)] w-px ${st.state === "done" ? "bg-accent/50" : "bg-line"}`} />
+          )}
+          <span
+            aria-hidden
+            className={`relative mt-1 h-[11px] w-[11px] shrink-0 rounded-full border ${
+              st.state === "done"
+                ? "border-accent bg-accent"
+                : st.state === "active"
+                  ? "animate-blink border-accent bg-canvas"
+                  : "border-line-strong bg-canvas"
+            }`}
+          />
+          <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
+            <span className={`text-sm ${st.state === "todo" ? "text-fg-faint" : "text-fg"}`}>
+              {st.label}
+              <span className="sr-only">{st.state === "done" ? " (done)" : st.state === "active" ? " (in progress)" : ""}</span>
+            </span>
+            {st.meta && <span className="font-mono text-[11.5px] text-fg-faint">{st.meta}</span>}
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** The card shown while a summon is in flight: a small urn, a title, and the tracker. */
+function StatusCard({ label, title, children }: { label: string; title: string; children: ReactNode }) {
+  return (
+    <Panel className="mx-auto flex max-w-2xl flex-col overflow-hidden">
+      <div className="flex items-center gap-4 border-b border-line px-5 py-4 sm:px-7">
+        <UrnSprite className="h-10 w-auto shrink-0" />
+        <div className="min-w-0">
+          <p className="label">{label}</p>
+          <h2 className="mt-1 text-[19px] tracking-tight sm:text-[22px]">{title}</h2>
+        </div>
+      </div>
+      <div className="flex flex-col gap-6 p-5 sm:p-7">{children}</div>
     </Panel>
   );
 }
@@ -394,20 +532,23 @@ function UnrevealedList({ user, onOpen }: { user: `0x${string}`; onOpen: (c: Unr
   const { data, isError } = useUnrevealedCommits(user);
   if (isError || !data || data.length === 0) return null;
   return (
-    <Panel className="flex flex-col gap-4 p-5 sm:p-6 lg:col-span-2">
-      <div>
-        <h2 className="font-display text-xl font-bold">Your unrevealed summons</h2>
-        <p className="mt-1 text-xs text-mist-faint">
-          Anyone can reveal a summon once its target block has passed; the outcome is already fixed. After 256 blocks the
-          hash is gone and every Shade in it becomes Common.
-        </p>
+    <section>
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-[17px] font-medium tracking-tight">Your unrevealed summons</h2>
+        <span className="font-mono text-[11.5px] text-fg-faint">{data.length} open</span>
       </div>
-      <ul className="flex flex-col divide-y divide-night-line/70">
-        {data.map((c) => (
-          <UnrevealedRow key={c.id.toString()} commit={c} onOpen={onOpen} />
-        ))}
-      </ul>
-    </Panel>
+      <Panel className="px-5 sm:px-6">
+        <ul className="flex flex-col divide-y divide-line">
+          {data.map((c) => (
+            <UnrevealedRow key={c.id.toString()} commit={c} onOpen={onOpen} />
+          ))}
+        </ul>
+      </Panel>
+      <p className="mt-3 text-xs leading-relaxed text-fg-faint">
+        Anyone can reveal a summon once its target block has passed; the outcome is already fixed. After 256 blocks the
+        hash is gone and every Shade in it becomes Common.
+      </p>
+    </section>
   );
 }
 
@@ -422,19 +563,25 @@ function UnrevealedRow({ commit, onOpen }: { commit: UnrevealedCommit; onOpen: (
         ? "Expired: reveals as Common"
         : "Ready to reveal";
   return (
-    <li className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="text-sm">
-        <span className="font-display font-semibold">Summon #{commit.id.toString()}</span>
-        <span className="text-mist-muted">
-          {" "}
-          · {commit.count} Shade{commit.count > 1 ? "s" : ""} · up to {tierInfo(commit.maxTier).name}
+    <li className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 flex-col gap-1 text-sm">
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="font-mono text-fg">Summon #{commit.id.toString()}</span>
+          <span className="font-mono text-xs text-fg-muted">
+            {commit.count} Shade{commit.count > 1 ? "s" : ""}
+          </span>
+          <span className="flex items-center gap-1.5 font-mono text-xs text-fg-muted">
+            up to <TierTag tier={commit.maxTier} />
+          </span>
         </span>
-        <span className={`block text-xs ${commit.status === "expired" ? "text-obol-light" : "text-mist-faint"}`}>{label}</span>
+        <span className={`font-mono text-xs ${commit.status === "expired" ? "text-[#FFA198]" : commit.status === "ready" ? "text-up" : "text-fg-faint"}`}>
+          {label}
+        </span>
       </div>
       <div className="flex flex-col items-stretch gap-1 sm:items-end">
         <button
           type="button"
-          className="btn-ghost"
+          className="btn-secondary"
           disabled={commit.status === "waiting" || tx.busy || !wallet.rightChain}
           onClick={async () => {
             const r = await tx.run({ address: urn, abi: summoningUrnAbi, functionName: "reveal", args: [commit.id] });
@@ -443,7 +590,7 @@ function UnrevealedRow({ commit, onOpen }: { commit: UnrevealedCommit; onOpen: (
         >
           {txLabel(tx.status) ?? "Reveal"}
         </button>
-        {tx.error && <span className="text-xs text-red-200">{tx.error}</span>}
+        {tx.error && <span className="text-xs text-[#FFA198]">{tx.error}</span>}
       </div>
     </li>
   );
@@ -525,44 +672,34 @@ function PendingPanel({ commit, onRevealed }: { commit: PendingCommit; onReveale
   const nearExpiry = arb !== null && !data?.revealed && arb > commit.target + HASH_WINDOW - 60n;
   const slowBlocks = phase === "waiting-block" && (now ?? 0) - waitingSince > 20_000;
 
-  const steps = [
-    { label: `Summon #${commit.id} committed`, done: true },
-    { label: `Target block ${commit.target}`, done: phase !== "waiting-block" },
-    { label: "Reveal", done: phase === "revealed" },
-  ];
+  const blockMeta =
+    arb !== null ? `current ${arb.toString()} · target ${commit.target.toString()}` : `target ${commit.target.toString()}`;
 
   return (
-    <Panel className="relative mx-auto flex max-w-2xl flex-col items-center gap-6 overflow-hidden p-6 text-center sm:p-10">
-      <Motes count={16} />
-      <UrnSprite className="urn-shake h-44 w-auto [animation-duration:0.6s]" glow />
-      <div>
-        <p className="label-caps text-ghost">The Urn stirs</p>
-        <h2 className="mt-2 text-2xl font-bold sm:text-3xl">
-          Summoning {commit.count} Shade{commit.count > 1 ? "s" : ""}
-        </h2>
-        <p className="mt-2 text-sm text-mist-muted">
-          Tier cap locked at commit: up to <span style={{ color: tierInfo(commit.maxTier).color }}>{tierInfo(commit.maxTier).name}</span>.
+    <StatusCard label="In flight" title={`Summoning ${commit.count} Shade${commit.count > 1 ? "s" : ""}`}>
+      <div className="flex flex-col gap-2 text-sm text-fg-muted">
+        <p>
+          Tier cap locked at commit: up to <TierTag tier={commit.maxTier} className="!text-fg" />.
         </p>
-        <p className="mt-2 text-sm text-mist-muted">
+        <p>
           Your tiers come from the hash of block {commit.target.toString()}. Nobody can change them now, including
           whoever sends the reveal.
         </p>
       </div>
-      <ol className="flex w-full max-w-md flex-col gap-2 text-left text-sm">
-        {steps.map((s, i) => (
-          <li key={i} className="flex items-center gap-3">
-            <span
-              aria-hidden
-              className={`h-3 w-3 px-corners [--step:1px] ${s.done ? "bg-ghost shadow-[0_0_10px_#5eead4]" : "bg-night-700"}`}
-            />
-            <span className={s.done ? "text-mist" : "text-mist-faint"}>{s.label}</span>
-            {s.done && <span className="sr-only">(done)</span>}
-          </li>
-        ))}
-      </ol>
-      <p className="tabular text-xs text-mist-faint" aria-live="polite">
-        {arb !== null ? `Current block ${arb.toString()} · target ${commit.target.toString()}` : "Reading the chain…"}
-        {phase === "waiting-keeper" && " · the keeper is revealing"}
+      <Steps
+        steps={[
+          { label: `Summon #${commit.id} committed`, meta: `from block ${commit.fromBlock.toString()}`, state: "done" },
+          { label: `Target block ${commit.target}`, meta: blockMeta, state: phase === "waiting-block" ? "active" : "done" },
+          {
+            label: "Reveal",
+            meta: phase === "waiting-keeper" ? "the keeper is revealing" : phase === "fallback" ? "keeper late · anyone can reveal" : undefined,
+            state: phase === "revealed" ? "done" : phase === "waiting-block" ? "todo" : "active",
+          },
+        ]}
+      />
+      <p className="sr-only" aria-live="polite">
+        {arb !== null ? `Current block ${arb.toString()}, target ${commit.target.toString()}` : "Reading the chain"}
+        {phase === "waiting-keeper" && ", the keeper is revealing"}
       </p>
 
       {slowBlocks && (
@@ -575,11 +712,11 @@ function PendingPanel({ commit, onRevealed }: { commit: PendingCommit; onReveale
         <Notice tone="error">Reveal soon: after 256 blocks the block hash is gone and every Shade in this summon becomes Common.</Notice>
       )}
       {phase === "fallback" && (
-        <div className="flex w-full max-w-md flex-col gap-3">
+        <div className="flex flex-col gap-3">
           <Notice>The keeper is late. Anyone can reveal; the outcome is already fixed.</Notice>
           <button
             type="button"
-            className="btn-obol"
+            className="btn-primary btn-lg"
             disabled={tx.busy || !wallet.rightChain}
             onClick={() => tx.run({ address: urn, abi: summoningUrnAbi, functionName: "reveal", args: [commit.id] })}
           >
@@ -588,6 +725,6 @@ function PendingPanel({ commit, onRevealed }: { commit: PendingCommit; onReveale
           {tx.error && <Notice tone="error">{tx.error}</Notice>}
         </div>
       )}
-    </Panel>
+    </StatusCard>
   );
 }

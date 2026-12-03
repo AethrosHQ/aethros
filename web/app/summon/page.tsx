@@ -8,12 +8,12 @@ import { SummonClient } from "./SummonClient";
 export const metadata: Metadata = { title: "Summon" };
 
 export default function SummonPage() {
-  if (!tryDeployment()) return <LaunchingSoon what="Summoning" />;
+  if (!tryDeployment()) return <LaunchingSoon what="Summoning" title="Summon" />;
   return (
     <>
-      <PageTitle kicker="The Summoning Urn" title="Summon a Shade">
-        Pay the obol, wake a Shade. Its tier is drawn from a future block hash and fixes how much HYPE
-        is locked in its wallet.
+      <PageTitle kicker="Protocol / Summon" title={<>Summon a <span className="em">Shade</span></>}>
+        Commit now, reveal after the target block. The tier is drawn from that block&rsquo;s hash and fixes how much
+        HYPE is locked in the Shade&rsquo;s wallet.
       </PageTitle>
       <DisclaimerGate>
         <SummonClient />

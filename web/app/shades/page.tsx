@@ -7,12 +7,12 @@ import { ShadesClient } from "./ShadesClient";
 export const metadata: Metadata = { title: "My Shades" };
 
 export default function ShadesPage() {
-  if (!tryDeployment()) return <LaunchingSoon what="Your Shade gallery" />;
+  if (!tryDeployment()) return <LaunchingSoon what="Your Shade portfolio" title="My Shades" />;
   return (
     <>
-      <PageTitle kicker="Your souls" title="My Shades">
-        Each Shade&rsquo;s value is its locked wallet plus pending Harvest rewards. Settle moves rewards into the
-        wallet; Ascend burns the Shade and pays you 95% of its value.
+      <PageTitle kicker="Portfolio / My Shades" title={<>Your <span className="em">Shades</span></>}>
+        Value is the locked wallet plus pending Harvest rewards. Settle moves rewards into the wallet; Ascend burns
+        the Shade and pays you 95% of its value.
       </PageTitle>
       <ShadesClient />
     </>

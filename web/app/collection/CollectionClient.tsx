@@ -1,131 +1,166 @@
 "use client";
-import { ShadeCardImage } from "@/components/ShadeCard";
-import { Hype, Meter, Notice, Panel, Stat } from "@/components/ui";
+import { shadeNumber, ShadeThumb } from "@/components/ShadeCard";
+import { Figure, FigureHype, Hype, Meter, Notice, Panel, Skeleton, Stat, TierDot, TierTag } from "@/components/ui";
 import { percent, shortAddress } from "@/lib/format";
-import { tierInfo, TIERS } from "@/lib/tiers";
+import { TIERS } from "@/lib/tiers";
 import { useStats } from "@/lib/use-stats";
+
 
 export function CollectionClient() {
   const { data: s, isError, isLoading } = useStats();
   if (isError) return <Notice tone="error">Could not read collection stats. Try again in a minute.</Notice>;
-  if (isLoading || !s) return <div className="h-96 animate-pulse bg-night-900/40" aria-busy="true" />;
+  if (isLoading || !s) return <Skeleton className="h-96" />;
   if (!s.launched) return <Notice>The contracts are not live yet.</Notice>;
 
   const w = (v: string) => BigInt(v);
   const reserve = w(s.reserve);
   const live = s.liveShades;
+  const escrowPct = percent(w(s.escrowed), reserve);
 
   return (
-    <div className="flex flex-col gap-8">
-      <Panel className="grid grid-cols-2 gap-6 p-5 sm:p-8 md:grid-cols-4">
-        <Stat label="Total minted" hint={`${live} living · ${Number(s.totalMinted) - live} ascended`}>
-          <span className="tabular">{s.totalMinted}</span>
-        </Stat>
-        <Stat label="HYPE locked in Shades" hint="Sum of every living Shade wallet">
-          <span className="text-aether">
-            <Hype wei={w(s.locked)} decimals={2} />
-          </span>
-        </Stat>
-        <Stat label="Pending rewards" hint="Harvested, not yet settled">
-          <Hype wei={w(s.pendingTotal)} decimals={2} />
-        </Stat>
-        <Stat label="Harvest pool" hint={`${s.harvestCount} harvests so far`}>
-          <Hype wei={w(s.poolUndistributed)} decimals={2} />
-        </Stat>
-      </Panel>
+    <div className="flex flex-col gap-10">
+      <dl className="cells grid-cols-2 lg:grid-cols-4">
+        <Figure label="Total minted" hint={`${live} living · ${Number(s.totalMinted) - live} ascended`}>
+          {Number(s.totalMinted).toLocaleString("en-US")}
+        </Figure>
+        <Figure label="HYPE locked in Shades" hint="sum of every living Shade wallet">
+          <FigureHype value={s.locked} />
+        </Figure>
+        <Figure label="Pending rewards" hint="harvested, not yet settled">
+          <FigureHype value={s.pendingTotal} />
+        </Figure>
+        <Figure label="Harvest pool" hint={`${s.harvestCount} harvests so far`}>
+          <FigureHype value={s.poolUndistributed} />
+        </Figure>
+      </dl>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Panel className="flex flex-col gap-5 p-5 sm:p-8">
-          <h2 className="text-xl font-bold">Reserve</h2>
-          <p className="text-sm text-mist-muted">
-            85% of every summon. Escrow is set aside for summons not yet revealed; the free part decides which tiers
-            are available. Nobody can withdraw it.
-          </p>
-          <div className="grid grid-cols-3 gap-4">
+        <Panel className="flex flex-col gap-6 p-5 sm:p-6">
+          <div>
+            <h2 className="text-[17px] font-medium tracking-tight">Reserve</h2>
+            <p className="mt-1.5 text-[13px] leading-relaxed text-fg-muted">
+              85% of every summon. Escrow is set aside for summons not yet revealed; the free part decides which tiers
+              are available. Nobody can withdraw it.
+            </p>
+          </div>
+          <dl className="grid grid-cols-3 gap-4">
             <Stat small label="Total">
-              <Hype wei={reserve} decimals={2} />
+              <Hype wei={reserve} decimals={2} unit={false} />
             </Stat>
             <Stat small label="Escrow">
-              <Hype wei={w(s.escrowed)} decimals={2} />
+              <Hype wei={w(s.escrowed)} decimals={2} unit={false} />
             </Stat>
             <Stat small label="Free">
-              <Hype wei={w(s.freeReserve)} decimals={2} />
+              <Hype wei={w(s.freeReserve)} decimals={2} unit={false} />
             </Stat>
-          </div>
-          <div
-            className="flex h-3 w-full overflow-hidden px-corners [--step:3px]"
-            role="img"
-            aria-label={`Escrow ${percent(w(s.escrowed), reserve).toFixed(0)}% of the Reserve`}
-          >
-            <span className="bg-obol" style={{ width: `${percent(w(s.escrowed), reserve)}%` }} />
-            <span className="flex-1 bg-ghost/70" />
-          </div>
-          <div className="flex gap-4 text-xs text-mist-faint">
-            <span><span className="mr-1 inline-block h-2 w-2 bg-obol" />Escrow</span>
-            <span><span className="mr-1 inline-block h-2 w-2 bg-ghost/70" />Free</span>
+          </dl>
+          <div className="flex flex-col gap-2.5">
+            <div
+              className="flex h-[6px] w-full gap-px overflow-hidden rounded-full bg-line"
+              role="img"
+              aria-label={`Escrow ${escrowPct.toFixed(0)}% of the Reserve`}
+            >
+              <span className="bg-fg-muted" style={{ width: `${escrowPct}%` }} />
+              <span className="flex-1 bg-accent/70" />
+            </div>
+            <div className="flex gap-5 font-mono text-[11px] text-fg-faint">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-sm bg-fg-muted" aria-hidden />
+                escrow {escrowPct.toFixed(1)}%
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-sm bg-accent/70" aria-hidden />
+                free {(100 - escrowPct).toFixed(1)}%
+              </span>
+            </div>
           </div>
         </Panel>
 
-        <Panel className="flex flex-col gap-5 p-5 sm:p-8">
-          <h2 className="text-xl font-bold">Wave</h2>
-          <div className="flex items-baseline justify-between">
-            <span className="label-caps">{s.waveCap <= 333 ? "Genesis" : "Current wave"}</span>
-            <span className="tabular text-mist">
-              {s.reserved} / {s.waveCap}
+        <Panel className="flex flex-col gap-6 p-5 sm:p-6">
+          <div className="flex items-baseline justify-between gap-4">
+            <h2 className="text-[17px] font-medium tracking-tight">{s.waveCap <= 333 ? "Genesis wave" : "Current wave"}</h2>
+            <span className="font-mono text-sm tabular-nums text-fg">
+              {s.reserved}
+              <span className="text-fg-faint"> / {s.waveCap}</span>
             </span>
           </div>
-          <Meter value={percent(Number(s.reserved), s.waveCap)} label="Wave progress" />
-          <p className="text-sm text-mist-muted">
-            {s.closed ? "The sale is closed." : s.paused ? "Summoning is paused." : `Up to ${s.maxPerTx} Shades per summon.`}
-          </p>
-          <h3 className="mt-2 font-display text-sm font-semibold uppercase tracking-widest text-mist-muted">Living Shades by tier</h3>
-          <ul className="flex flex-col gap-2">
-            {TIERS.map((t) => (
-              <li key={t.id} className="grid grid-cols-[90px_1fr_40px] items-center gap-3 text-sm">
-                <span className="font-display font-semibold" style={{ color: t.color }}>
-                  {t.name}
-                </span>
-                <span className="h-2 bg-night-950" aria-hidden>
-                  <span className="block h-full" style={{ width: `${percent(s.tierCounts[t.id] ?? 0, Math.max(1, live))}%`, background: t.color }} />
-                </span>
-                <span className="tabular text-right text-mist-muted">{s.tierCounts[t.id] ?? 0}</span>
-              </li>
-            ))}
-          </ul>
+          <div className="flex flex-col gap-2.5">
+            <Meter value={percent(Number(s.reserved), s.waveCap)} label="Wave progress" />
+            <p className="font-mono text-[11.5px] text-fg-faint">
+              {s.closed ? "The sale is closed." : s.paused ? "Summoning is paused." : `Up to ${s.maxPerTx} Shades per summon.`}
+            </p>
+          </div>
+          <div>
+            <p className="label mb-3">Living Shades by tier</p>
+            <ul className="flex flex-col gap-2.5">
+              {TIERS.map((t) => {
+                const count = s.tierCounts[t.id] ?? 0;
+                const pct = percent(count, Math.max(1, live));
+                return (
+                  <li key={t.id} className="grid grid-cols-[96px_1fr_72px] items-center gap-3 text-[13px]">
+                    <span className="flex items-center gap-2 text-fg">
+                      <TierDot tier={t.id} />
+                      {t.name}
+                    </span>
+                    <span className="h-[3px] overflow-hidden rounded-full bg-line" aria-hidden>
+                      <span className="block h-full rounded-full bg-fg-muted" style={{ width: `${pct}%` }} />
+                    </span>
+                    <span className="text-right font-mono tabular-nums text-fg-muted">
+                      {count}
+                      <span className="ml-1.5 text-fg-faint">{pct.toFixed(0)}%</span>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         </Panel>
       </div>
 
-      <Panel className="p-5 sm:p-8">
-        <h2 className="text-xl font-bold">Leaderboard</h2>
-        <p className="mt-1 text-xs text-mist-faint">Living Shades by value (wallet + pending). Updated every minute.</p>
-        {s.leaderboard.length === 0 ? (
-          <p className="mt-4 text-sm text-mist-muted">No Shades summoned yet.</p>
-        ) : (
-          <ol className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            {s.leaderboard.map((e, i) => {
-              const t = tierInfo(e.tier);
-              return (
-                <li key={e.id} className="flex items-center gap-3 lg:flex-col lg:items-stretch">
-                  <span className="w-8 shrink-0 font-display text-lg font-bold text-mist-faint lg:hidden">{i + 1}</span>
-                  <ShadeCardImage id={BigInt(e.id)} tier={e.tier} className="w-20 shrink-0 lg:w-full" />
-                  <div className="min-w-0 text-sm">
-                    <p className="font-display font-semibold">
-                      <span className="hidden text-mist-faint lg:inline">{i + 1}. </span>#{e.id}{" "}
-                      <span className="label-caps" style={{ color: t.color }}>
-                        {t.name}
-                      </span>
-                    </p>
-                    <p className="text-mist">
+      <section>
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-[17px] font-medium tracking-tight">Leaderboard</h2>
+          <span className="font-mono text-[11.5px] text-fg-faint">living Shades by value (wallet + pending) · updated every minute</span>
+        </div>
+        <Panel className="overflow-x-auto px-5 py-1 sm:px-6">
+          {s.leaderboard.length === 0 ? (
+            <p className="py-5 text-sm text-fg-muted">No Shades summoned yet.</p>
+          ) : (
+            <table className="table-data min-w-[560px]">
+              <caption className="sr-only">Top living Shades by value</caption>
+              <thead>
+                <tr>
+                  <th scope="col" className="w-10">#</th>
+                  <th scope="col">Shade</th>
+                  <th scope="col">Tier</th>
+                  <th scope="col" className="!text-right">Value</th>
+                  <th scope="col" className="!text-right">Owner</th>
+                </tr>
+              </thead>
+              <tbody>
+                {s.leaderboard.map((e, i) => (
+                  <tr key={e.id}>
+                    <td className="font-mono text-[12.5px] text-fg-faint">{String(i + 1).padStart(2, "0")}</td>
+                    <th scope="row">
+                      <a href={`/api/card/${e.id}`} target="_blank" rel="noopener noreferrer" className="group flex items-center gap-3">
+                        <ShadeThumb id={e.id} tier={e.tier} className="w-9 rounded border border-line" />
+                        <span className="font-mono text-[13px] group-hover:text-accent">{shadeNumber(e.id)}</span>
+                      </a>
+                    </th>
+                    <td>
+                      <TierTag tier={e.tier} />
+                    </td>
+                    <td className="num text-fg">
                       <Hype wei={BigInt(e.value)} />
-                    </p>
-                    <p className="truncate font-mono text-xs text-mist-faint">{shortAddress(e.owner)}</p>
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        )}
-      </Panel>
+                    </td>
+                    <td className="num text-xs text-fg-muted">{shortAddress(e.owner)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Panel>
+      </section>
     </div>
   );
 }
