@@ -24,7 +24,7 @@ Owner powers are narrow: summon and harvest pauses lift themselves after at most
 | `contracts/` | Foundry project: Solidity contracts, tests, deploy scripts |
 | `keeper/` | Node + viem bot that auto-reveals commits and calls `harvest()` |
 | `web/` | Next.js frontend and metadata/card API |
-| `art/` | Vector Shade layers (1024x1024, SVG sources) and logo |
+| `art/` | Vector Shade layers (1024x1024, SVG sources), manifest and the shared trait derivation (`derive.mjs`); the logo and wordmark are in `web/public/brand/` |
 
 ## Contracts
 
