@@ -17,14 +17,15 @@ function Check() {
 /** A release note: date pill, title, checklist, and the deployed contracts with copy and explorer links. */
 export function ReleaseNote({ release, contracts }: { release: Release; contracts: ContractRef[] }) {
   const explorer = activeChain.blockExplorers.default.url;
+  contracts = release.contracts ?? contracts;
   return (
-    <article aria-labelledby="release-genesis" className="rv panel overflow-hidden">
+    <article aria-labelledby={`release-${release.id}`} className="rv panel overflow-hidden">
       <span aria-hidden className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-up/60 via-up/15 to-transparent" />
       <header className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-line px-5 py-5 sm:px-8 sm:py-6">
         <span className="rounded-full border border-line-strong bg-raised px-3 py-1 font-mono text-[11.5px] text-fg">
           {release.date}
         </span>
-        <h3 id="release-genesis" className="text-[22px] leading-none tracking-display sm:text-[26px]">
+        <h3 id={`release-${release.id}`} className="text-[22px] leading-none tracking-display sm:text-[26px]">
           {release.title}
         </h3>
         <StatusChip status="shipped" className="sm:ml-auto" />
@@ -69,7 +70,19 @@ export function ReleaseNote({ release, contracts }: { release: Release; contract
                 </li>
               ))}
             </ul>
-            <p className="mt-1 font-mono text-[11px] leading-relaxed text-fg-faint">Source verified on the explorer.</p>
+            {release.action && (
+              <a
+                href={release.action.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="link-action self-start font-mono text-[12px]"
+              >
+                {release.action.label} <span aria-hidden>↗</span>
+              </a>
+            )}
+            {!release.contracts && (
+              <p className="mt-1 font-mono text-[11px] leading-relaxed text-fg-faint">Source verified on the explorer.</p>
+            )}
           </aside>
         )}
       </div>

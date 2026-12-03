@@ -1,6 +1,7 @@
 // Roadmap and changelog content. Shipped entries carry a month; future items never carry a date,
 // because they are plans, not promises.
 import type { Deployment } from "./contracts";
+import { MONTRA_TRADE_URL, TOKEN_ADDRESS } from "./links";
 
 export type Status = "shipped" | "progress" | "planned";
 
@@ -48,10 +49,10 @@ export const PHASES: Phase[] = [
     index: "02",
     when: "Next",
     name: "Token",
-    status: "planned",
+    status: "progress",
     summary: "The AETHROS token, its fees routed back to the Harvest Pool, and the Season 1 airdrop.",
     items: [
-      { text: "AETHROS token launch on Montra.", status: "planned" },
+      { text: "AETHROS token launch on Montra.", status: "shipped", meta: `${TOKEN_ADDRESS.slice(0, 6)}…${TOKEN_ADDRESS.slice(-4)} · paired with HYPE` },
       { text: "50% of creator trading fees flow to the Harvest Pool.", status: "planned", meta: "fees → Harvest Pool" },
       {
         text: "Obol Points Season 1 snapshot. Token airdrop by points; the allocation is announced before the snapshot.",
@@ -85,13 +86,30 @@ export const PHASES: Phase[] = [
 ];
 
 export type Release = {
+  id: string;
   date: string;
   title: string;
   items: string[];
+  /** Contracts listed beside this release; the deployment contracts when omitted. */
+  contracts?: ContractRef[];
+  /** Extra link shown under the contracts. */
+  action?: { label: string; href: string };
 };
 
 export const RELEASES: Release[] = [
   {
+    id: "token",
+    date: "December 2026",
+    title: "AETHROS token live on Montra, paired with HYPE",
+    items: [
+      "The AETHROS token is an ERC-20 launched on Montra and paired with native HYPE on Elysium.",
+      "50% of its creator trading fees flow to the Harvest Pool and are shared daily with every Shade by tier.",
+    ],
+    contracts: [{ name: "AETHROS token", address: TOKEN_ADDRESS }],
+    action: { label: "Trade on Montra", href: MONTRA_TRADE_URL },
+  },
+  {
+    id: "genesis",
     date: "December 2026",
     title: "Genesis launch",
     items: [

@@ -10,17 +10,18 @@ import { ProtocolStory } from "@/components/ProtocolStory";
 import { SectionHead, StatusDot } from "@/components/ui";
 import { activeChain } from "@/lib/chain";
 import { tryDeployment } from "@/lib/contracts";
-import { GITHUB_URL, LICENSE_URL } from "@/lib/links";
+import { GITHUB_URL, LICENSE_URL, MONTRA_TRADE_URL, TOKEN_ADDRESS } from "@/lib/links";
 import { ERC6551_REGISTRY } from "@/lib/protocol";
 
 export default function Home() {
   const d = tryDeployment();
-  const contracts: Array<{ name: string; role: string; address: string | null }> = [
+  const contracts: Array<{ name: string; role: string; address: string | null; trade?: string }> = [
     { name: "ShadeNFT", role: "ERC-721 · tier and seed per token · Ascend", address: d?.nft ?? null },
     { name: "SummoningUrn", role: "Commit / reveal · Reserve · tier cap", address: d?.urn ?? null },
     { name: "HarvestPool", role: "Daily harvest · settle · bounty", address: d?.pool ?? null },
     { name: "ShadeAccount", role: "ERC-6551 account implementation", address: d?.accountImpl ?? null },
     { name: "ERC6551Registry", role: "Canonical registry", address: d?.registry ?? ERC6551_REGISTRY },
+    { name: "AETHROS token", role: "ERC-20 on Montra", address: TOKEN_ADDRESS, trade: MONTRA_TRADE_URL },
   ];
   const explorer = activeChain.blockExplorers.default.url;
 
@@ -182,6 +183,11 @@ export default function Home() {
                         >
                           <span className="hidden sm:inline">explorer</span> ↗
                         </a>
+                        {c.trade && (
+                          <a className="link-action" href={c.trade} target="_blank" rel="noopener noreferrer">
+                            Trade on Montra ↗
+                          </a>
+                        )}
                       </span>
                     )}
                   </td>

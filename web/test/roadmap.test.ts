@@ -31,8 +31,18 @@ describe("roadmap content", () => {
   });
 
   it("dates the Genesis release", () => {
-    expect(RELEASES[0].date).toBe("December 2026");
-    expect(RELEASES[0].items).toHaveLength(6);
+    const genesis = RELEASES.find((r) => r.id === "genesis")!;
+    expect(genesis.date).toBe("December 2026");
+    expect(genesis.items).toHaveLength(6);
+  });
+
+  it("lists the token release with its contract and the Montra link", () => {
+    const token = RELEASES.find((r) => r.id === "token")!;
+    expect(token.date).toBe("December 2026");
+    expect(token.contracts?.[0].address).toBe("0xc593daf34c42424a998245175e84aeb07f23e5a7");
+    expect(token.action?.href).toBe("https://montramarkets.xyz/token/0xc593daf34c42424a998245175e84aeb07f23e5a7");
+    const launch = PHASES.flatMap((p) => p.items).find((i) => i.text.includes("token launch"))!;
+    expect(launch.status).toBe("shipped");
   });
 });
 
