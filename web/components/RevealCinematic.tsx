@@ -11,17 +11,6 @@ const FLIP_START = 1350;
 const FLIP_GAP = 420;
 const MYTHIC_HOLD = 700;
 
-/** When each card flips (ms after mount). A Mythic waits a beat longer, and so does what follows it. */
-function flipTimes(shades: RevealedShade[]): number[] {
-  let t = FLIP_START;
-  return shades.map((s) => {
-    if (s.tier === 4) t += MYTHIC_HOLD;
-    const at = t;
-    t += s.tier === 4 ? FLIP_GAP + MYTHIC_HOLD : FLIP_GAP;
-    return at;
-  });
-}
-
 /**
  * The summon reveal, played once over the page: the screen dims, a thin beam of light drops, and
  * each card turns from its back (the obol) to its face, with a soft burst in its tier colour and a
@@ -33,7 +22,6 @@ export function RevealCinematic({ shades, onDone }: { shades: RevealedShade[]; o
   const [leaving, setLeaving] = useState(false);
   const skipRef = useRef<HTMLButtonElement>(null);
   const done = useRef(false);
-  const times = useRef(flipTimes(shades)).current;
   const best = shades.reduce((m, s) => Math.max(m, s.tier), 0);
 
   const close = (fast = false) => {
@@ -44,17 +32,33 @@ export function RevealCinematic({ shades, onDone }: { shades: RevealedShade[]; o
   };
 
   useEffect(() => {
-    shades.forEach((s) => {
+    // Cards turn in order, a beat apart, but never before their face has loaded (the card image
+    // renders on demand), so no card turns to a blank face. 8 s is the outer limit. A Mythic waits
+    // a beat longer before it turns and holds longer after.
+    const t0 = performance.now();
+    const loaded = shades.map(() => false);
+    shades.forEach((s, i) => {
       const img = new Image();
+      img.onload = img.onerror = () => (loaded[i] = true);
       img.src = `/api/card/${s.id}`;
     });
+    const timers: number[] = [];
+    const hold = (k: number) => (shades[k]?.tier === 4 ? MYTHIC_HOLD : 0);
+    let next = 0;
+    const step = () => {
+      if (next >= shades.length) return;
+      if (!loaded[next] && performance.now() - t0 < 8000) {
+        timers.push(window.setTimeout(step, 100));
+        return;
+      }
+      const k = next++;
+      setFlipped((f) => f.map((v, j) => (j === k ? true : v)));
+      if (k === shades.length - 1) timers.push(window.setTimeout(() => close(), best === 4 ? 3200 : 2400));
+      else timers.push(window.setTimeout(step, FLIP_GAP + hold(k) + hold(k + 1)));
+    };
+    timers.push(window.setTimeout(step, FLIP_START + hold(0)));
     getLenis()?.stop();
     skipRef.current?.focus();
-    const timers = times.map((at, i) =>
-      window.setTimeout(() => setFlipped((f) => f.map((v, k) => (k === i ? true : v))), at),
-    );
-    const end = times[times.length - 1] + (best === 4 ? 3200 : 2400);
-    timers.push(window.setTimeout(() => close(), end));
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") close(true);
     };
@@ -91,7 +95,7 @@ export function RevealCinematic({ shades, onDone }: { shades: RevealedShade[]; o
       <p className="cine-label relative mb-8 font-mono text-[11px] uppercase tracking-[0.2em] text-fg-muted">
         {shades.length} Shade{shades.length > 1 ? "s" : ""} revealed
       </p>
-      <ul className="relative flex max-w-[1240px] flex-wrap items-center justify-center gap-4 px-6">
+      <ul className="relative flex w-full flex-wrap items-center justify-center gap-4 px-6">
         {shades.map((s, i) => {
           const t = tierInfo(s.tier);
           return (
