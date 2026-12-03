@@ -209,28 +209,17 @@ ERC-2981 royalty of **5%** goes to the Treasury.
 
 **Metadata API:**
 - `/api/meta/[id]` returns standard OpenSea JSON.
-- `/api/card/[id]` returns a dynamic card PNG: pixel art + tier + `◈ HYPE value` + how many times it has been harvested. The image is rendered from the onchain `seed` and the live balance.
+- `/api/card/[id]` returns a dynamic 1000×1000 card PNG: the full-bleed art in a thin tier-coloured frame, `№ 0003`, and a band with the tier, the `◈ HYPE value` and how many times it has been harvested. The image is rendered from the onchain `seed` and the live balance; it is the metadata `image`.
+- `/api/pfp/[id]` returns the art alone (1024×1024, no frame or text) for use as a profile picture.
 
 ## 8. Art
 
-- **Style:** 48×48 pixel art. A bust (chest-up portrait) of a half-transparent Shade, a mix of ancient Greek clothing and trader gear.
-- **Palette:** dark navy, ghost teal, gold accents. High tiers get an extra white-cyan **"aether" glow** to tie in with the AETHROS brand.
-- **Layers**, each with 5–8 variants:
-
-| Layer | Example variants |
-|---|---|
-| Background | Elysian fields, River Lethe, ruined exchange floor, temple, aether sky |
-| Body | Teal, purple, gray, gold (high tiers), "liquidated" red |
-| Clothing | Toga, torn trader suit, hoodie, hoplite armor |
-| Head | Laurel, Greek helmet, headset, bucket hat |
-| Eyes | Empty glowing, monitor eyes showing candles, laser glasses |
-| Mouth | **Obol coin** (signature trait), cigar, mask |
-| Item | Chart scroll, lyre, cracked phone, double axe |
-| Aura | Matches the tier |
-
-- **Traits are derived from the onchain `seed`.** There is no need to pre-generate 3,333 images. The API composes the layers deterministically from the seed.
-- **Production:** the layers are hand-tuned 48×48 pixel art, kept consistent across the set and stored in the repo or on IPFS. If time runs short, the MVP may use temporary placeholder layers. Layers can be swapped later without changing the contracts.
-- **AETHROS logo and wordmark:** made on the same day.
+- **Style: "Porcelain Shades".** Flat vector illustration on a shared 1024×1024 canvas: one ink line, cel shading with one shadow tone per material, and a cyan rim light from above (the Aether). A white hooded shroud, a void face with glowing eyes, and Charon's obol bitten in the teeth.
+- **Tier = coin metal + aura:** bronze obol (Common), silver drachma (Rare), electrum with wisp flames (Epic), gold stater with a gold rim (Legendary), radiant aether coin on the Aether background (Mythic).
+- **Layers** (composited in this order; names and counts in `art/manifest.json`): background, aura, shroud, eyes, obol, head, neck, item. Aura and obol equal the tier; head, neck and item can be None.
+- **Traits are derived from the onchain `seed`** (`web/lib/traits.ts`), with every count and rule read from the manifest. There is no need to pre-generate 3,333 images. At most two of head, neck and item are shown (`rules.accessoryCap`), so a Shade never carries more than four visible traits.
+- **Production:** the SVG sources are generated deterministically by `art/build-layers.mjs` and checked by `art/check-layers.mjs`. Trait counts must be final before mint, because derivation is a modulo of the counts.
+- **AETHROS logo and wordmark:** a struck gold obol with a Shade in relief, and stroke-built lapidary capitals.
 
 ## 9. One-day schedule and cut order
 
