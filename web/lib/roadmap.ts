@@ -73,7 +73,9 @@ export const PHASES: Phase[] = [
     status: "planned",
     summary: "A wider collection, a voice for holders, and Shades that work across Elysium.",
     items: [
-      { text: "Independent contract review, then the next wave (at least +333 Shades).", status: "planned", meta: "review first" },
+      { text: "Independent contract review by a security auditor.", status: "shipped", meta: "informal review · no public report yet" },
+      { text: "Published written review report.", status: "planned" },
+      { text: "Next wave (at least +333 Shades).", status: "planned" },
       { text: "Holder voting weighted by tier.", status: "planned" },
       { text: "Holder-only channel.", status: "planned" },
       { text: "Obol Points Season 2.", status: "planned" },
