@@ -108,7 +108,11 @@ function Coin({ scroll, compact, onReady }: { scroll: HeroScroll; compact: boole
     o.position.set(base.x - ep * (compact ? 0 : 0.9), base.y + Math.sin(t * 0.8) * 0.05 + ep * 0.7, -ep * 3.2);
     o.rotation.set(tilt.current.x.x + ep * Math.PI * 1.1, tilt.current.y.x, Math.sin(t * 0.37) * 0.04);
     o.scale.setScalar(base.s);
-    s.rotation.y = t * 0.22 + 0.35;
+    // A gentle sway that keeps the struck face toward the viewer, and every 12 s one full,
+    // eased turn on its axis (so it always comes back face first).
+    const k = Math.min(1, Math.max(0, ((t % 12) - 8) / 3));
+    const turn = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+    s.rotation.y = 0.42 * Math.sin(t * 0.45 + 0.9) + turn * Math.PI * 2;
     if (ready.current < 3 && front) {
       ready.current++;
       if (ready.current === 3) onReady();
