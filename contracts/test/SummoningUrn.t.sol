@@ -114,10 +114,11 @@ contract SummoningUrnTest is Test {
         uint256 id = _commit(alice, 1);
 
         assertEq(id, 1);
-        assertEq(address(pool).balance - poolBefore, 0.1 ether, "pool share");
-        assertEq(pool.undistributed(), 0.1 ether, "pool accounted");
-        assertEq(urn.treasuryBalance(), 0.05 ether, "treasury share");
-        assertEq(urn.reserve(), 0.85 ether, "reserve share");
+        uint256 p = urn.price();
+        assertEq(address(pool).balance - poolBefore, p / 10, "pool share");
+        assertEq(pool.undistributed(), p / 10, "pool accounted");
+        assertEq(urn.treasuryBalance(), p / 20, "treasury share");
+        assertEq(urn.reserve(), (p * 85) / 100, "reserve share");
         assertEq(urn.reserved(), 1);
         assertEq(urn.lastCommitAt(), block.timestamp);
         _assertBalanceInvariant();
@@ -127,9 +128,28 @@ contract SummoningUrnTest is Test {
         assertEq(count, 1);
         assertEq(maxTier, RARE);
         assertEq(target, 1002);
-        assertEq(locked, 0.8 ether);
+        assertEq(locked, p * 8 / 10); // Rare payout (0.8x)
         assertFalse(revealed);
-        assertEq(urn.escrowed(), 0.8 ether);
+        assertEq(urn.escrowed(), p * 8 / 10);
+    }
+
+    function test_defaultPriceIsQuarterHype() public view {
+        assertEq(urn.price(), 0.25 ether);
+        assertEq(urn.price(), 250000000000000000);
+    }
+
+    /// @dev 0.25 ether divides exactly through the 85/10/5 split and every tier multiplier.
+    function test_defaultPriceHasNoDust() public {
+        uint256 p = urn.price();
+        assertEq((p * 85) % 100, 0);
+        assertEq((p * 10) % 100, 0);
+        assertEq((p * 5) % 100, 0);
+        uint256[5] memory mults = [uint256(5000), 8000, 15000, 30000, 80000];
+        for (uint256 i; i < 5; i++) {
+            assertEq((p * mults[i]) % 10000, 0, "multiplier divides exactly");
+        }
+        _commit(alice, 5);
+        assertEq(urn.treasuryBalance(), (p * 5 * 5) / 100, "no rounding dust in treasury");
     }
 
     function test_commitDustGoesToTreasury() public {
@@ -205,16 +225,18 @@ contract SummoningUrnTest is Test {
         }
         assertEq(urn.reserved(), 330);
 
+        uint256 pay = 4 * urn.price();
         vm.prank(alice);
         vm.expectRevert(SummoningUrn.WaveCapExceeded.selector);
-        urn.commit{value: 4 ether}(4, 0);
+        urn.commit{value: pay}(4, 0);
 
         _commit(alice, 3);
         assertEq(urn.reserved(), 333);
 
+        pay = urn.price();
         vm.prank(alice);
         vm.expectRevert(SummoningUrn.WaveCapExceeded.selector);
-        urn.commit{value: 1 ether}(1, 0);
+        urn.commit{value: pay}(1, 0);
 
         urn.setWaveCap(666);
         _commit(alice, 1);
@@ -330,7 +352,7 @@ contract SummoningUrnTest is Test {
             assertEq(tiers[i], expected, "tier from roll");
             assertEq(nft.seedOf(ids[i]), seed, "seed stored");
             assertEq(nft.ownerOf(ids[i]), alice);
-            uint256 value = (1 ether * _mult(tiers[i])) / 10000;
+            uint256 value = (urn.price() * _mult(tiers[i])) / 10000;
             assertEq(nft.accountOf(ids[i]).balance, value, "wallet funded");
             paid += value;
         }
@@ -375,21 +397,22 @@ contract SummoningUrnTest is Test {
     }
 
     function test_maxTierLimitedByFreeReserve() public {
-        // Zero seed. Commit of 1: reserve 0.85, base 0.5 escrowed, free 0.35.
-        // Rare extra 0.3 fits, Epic extra 1.0 does not.
+        // With P = price. Zero seed. Commit of 1: reserve 0.85P, base 0.5P escrowed, free 0.35P.
+        // Rare extra 0.3P fits, Epic extra 1.0P does not.
+        uint256 p = urn.price();
         assertEq(urn.currentMaxTier(1), RARE);
         uint256 id = _commit(alice, 1);
         assertEq(_maxTier(id), RARE);
-        assertEq(urn.escrowed(), 0.8 ether);
-        assertEq(urn.freeReserve(), 0.05 ether);
+        assertEq(urn.escrowed(), p * 8 / 10);
+        assertEq(urn.freeReserve(), p / 20);
 
-        // Commit of 2: free 0.05 + 1.7 - 1.0 = 0.75; Rare extra 0.6 fits, Epic 2.0 does not.
+        // Commit of 2: free 0.05P + 1.7P - 1.0P = 0.75P; Rare extra 0.6P fits, Epic 2.0P does not.
         assertEq(urn.currentMaxTier(2), RARE);
-        // Commit of 5: free 0.05 + 4.25 - 2.5 = 1.8; Rare extra 1.5 fits.
+        // Commit of 5: free 0.05P + 4.25P - 2.5P = 1.8P; Rare extra 1.5P fits.
         assertEq(urn.currentMaxTier(5), RARE);
 
         // Seeding raises the cap; currentMaxTier must match the commit.
-        urn.seedReserve{value: 1 ether}();
+        urn.seedReserve{value: p}();
         uint8 predicted = urn.currentMaxTier(1);
         assertEq(predicted, EPIC);
         id = _commit(bob, 1);
@@ -421,13 +444,13 @@ contract SummoningUrnTest is Test {
     }
 
     function test_backToBackBatchesIndependent() public {
-        urn.seedReserve{value: 8 ether}();
+        urn.seedReserve{value: 8 * urn.price()}();
 
         uint256 a = _commit(alice, 1);
         uint256 b = _commit(bob, 1);
-        // First commit: free after base = 8.35 >= Mythic extra 7.5.
+        // With P = price. First commit: free after base = 8.35P >= Mythic extra 7.5P.
         assertEq(_maxTier(a), MYTHIC);
-        // Second: free = 0.85 + 0.85 - 0.5 = 1.2, so Epic (extra 1.0) is the best it gets.
+        // Second: free = 0.85P + 0.85P - 0.5P = 1.2P, so Epic (extra 1.0P) is the best it gets.
         assertEq(_maxTier(b), EPIC);
 
         // Pick a hash that rolls Mythic for alice's Shade, so the escrow matters.
@@ -486,10 +509,10 @@ contract SummoningUrnTest is Test {
         for (uint256 i; i < 5; i++) {
             assertEq(tiers[i], COMMON);
             assertEq(nft.seedOf(ids[i]), keccak256(abi.encode(bytes32(0), id, alice, i)));
-            assertEq(nft.accountOf(ids[i]).balance, 0.5 ether);
+            assertEq(nft.accountOf(ids[i]).balance, urn.price() / 2);
             assertEq(nft.ownerOf(ids[i]), alice);
         }
-        assertEq(reserveBefore - urn.reserve(), 2.5 ether);
+        assertEq(reserveBefore - urn.reserve(), 5 * urn.price() / 2);
         assertEq(alice.balance, aliceBefore, "no refund");
         assertEq(urn.escrowed(), 0);
         _assertBalanceInvariant();
@@ -508,7 +531,7 @@ contract SummoningUrnTest is Test {
 
     function test_revealToRejectingContract() public {
         RejectingCommitter c = new RejectingCommitter();
-        uint256 id = c.commit{value: 2 ether}(urn, 2);
+        uint256 id = c.commit{value: 2 * urn.price()}(urn, 2);
         (address user,,,,,) = urn.commits(id);
         assertEq(user, address(c));
 
@@ -517,7 +540,7 @@ contract SummoningUrnTest is Test {
         assertEq(ids.length, 2);
         for (uint256 i; i < 2; i++) {
             assertEq(nft.ownerOf(ids[i]), address(c));
-            assertEq(nft.accountOf(ids[i]).balance, (1 ether * _mult(tiers[i])) / 10000);
+            assertEq(nft.accountOf(ids[i]).balance, (urn.price() * _mult(tiers[i])) / 10000);
         }
         assertEq(urn.escrowed(), 0);
         _assertBalanceInvariant();
@@ -579,9 +602,10 @@ contract SummoningUrnTest is Test {
         assertEq(urn.freeReserve(), 0);
         _assertBalanceInvariant();
 
+        uint256 pay = urn.price();
         vm.prank(alice);
         vm.expectRevert(SummoningUrn.SaleIsClosed.selector);
-        urn.commit{value: 1 ether}(1, 0);
+        urn.commit{value: pay}(1, 0);
 
         vm.expectRevert(SummoningUrn.SaleIsClosed.selector);
         urn.seedReserve{value: 1 ether}();
@@ -596,7 +620,7 @@ contract SummoningUrnTest is Test {
         (uint256[] memory ids, uint8[] memory tiers) = _reveal(id);
         uint256 paid;
         for (uint256 i; i < ids.length; i++) {
-            paid += (1 ether * _mult(tiers[i])) / 10000;
+            paid += (urn.price() * _mult(tiers[i])) / 10000;
         }
         assertEq(address(pool).balance - poolBefore, escrow - paid, "unused escrow to pool");
         assertEq(urn.reserve(), 0);
@@ -880,7 +904,7 @@ contract SummoningUrnTest is Test {
         urn.withdrawTreasury();
         assertEq(alice.balance, aliceBefore, "caller receives nothing");
         assertEq(address(this).balance, ownerBefore, "owner receives nothing");
-        assertEq(treasury.balance - before_, 0.2 ether);
+        assertEq(treasury.balance - before_, (4 * urn.price() * 5) / 100);
         assertEq(urn.treasuryBalance(), 0);
         assertEq(urn.reserve(), reserveBefore);
         assertEq(urn.escrowed(), escrowBefore);
@@ -889,7 +913,7 @@ contract SummoningUrnTest is Test {
 
         // Nothing more to take: a second call moves zero.
         urn.withdrawTreasury();
-        assertEq(treasury.balance - before_, 0.2 ether);
+        assertEq(treasury.balance - before_, (4 * urn.price() * 5) / 100);
         assertEq(address(urn).balance, reserveBefore);
     }
 
@@ -899,7 +923,7 @@ contract SummoningUrnTest is Test {
         uint256 before_ = treasury.balance;
         vm.prank(bob);
         urn.withdrawTreasury();
-        assertEq(treasury.balance - before_, 0.1 ether);
+        assertEq(treasury.balance - before_, (2 * urn.price() * 5) / 100);
         _assertBalanceInvariant();
     }
 
@@ -908,32 +932,34 @@ contract SummoningUrnTest is Test {
     function test_commitRevertsBelowMinMaxTier() public {
         // Zero seed: a commit of 1 gets Rare.
         assertEq(urn.currentMaxTier(1), RARE);
+        uint256 pay = urn.price();
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(SummoningUrn.MaxTierBelowMinimum.selector, RARE, EPIC));
-        urn.commit{value: 1 ether}(1, EPIC);
+        urn.commit{value: pay}(1, EPIC);
         assertEq(urn.commitCount(), 0);
     }
 
     function test_commitPassesAtMinMaxTierEquality() public {
-        urn.seedReserve{value: 1 ether}();
+        urn.seedReserve{value: urn.price()}();
         uint8 predicted = urn.currentMaxTier(1);
         assertEq(predicted, EPIC);
         vm.prank(alice);
-        uint256 id = urn.commit{value: 1 ether}(1, predicted);
+        uint256 id = urn.commit{value: urn.price()}(1, predicted);
         assertEq(_maxTier(id), EPIC);
     }
 
     function test_commitMinMaxTierFrontRun() public {
-        urn.seedReserve{value: 8 ether}();
+        urn.seedReserve{value: 8 * urn.price()}();
         // Alice sees Mythic for one Shade, but Bob's commit lands first and takes the room.
         uint8 seen = urn.currentMaxTier(1);
         assertEq(seen, MYTHIC);
         _commit(bob, 1);
         uint8 now_ = urn.currentMaxTier(1);
         assertLt(now_, seen);
+        uint256 pay = urn.price();
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(SummoningUrn.MaxTierBelowMinimum.selector, now_, seen));
-        urn.commit{value: 1 ether}(1, seen);
+        urn.commit{value: pay}(1, seen);
     }
 
     function test_currentMaxTierRejectsBadCount() public {

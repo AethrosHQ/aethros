@@ -62,8 +62,10 @@ contract E2EForkTest is Test {
         vm.deal(bob, 100 ether);
 
         // Alice commits one Shade and reveals it.
+        uint256 price = urn.price();
+        assertEq(price, 0.25 ether);
         vm.prank(alice);
-        uint256 id = urn.commit{value: 1 ether}(1, 0);
+        uint256 id = urn.commit{value: price}(1, 0);
         (,,, uint256 target,,) = urn.commits(id);
         arb.setHash(target, keccak256("elysium-fork"));
         arb.setNumber(target + 1);
@@ -77,11 +79,11 @@ contract E2EForkTest is Test {
         assertGt(walletValue, 0);
         assertGt(wallet.code.length, 0);
 
-        // A second commit by Bob feeds the pool (10% of 1 HYPE) so there is something to harvest.
+        // A second commit by Bob feeds the pool (10% of one price) so there is something to harvest.
         uint256 poolBeforeBob = address(pool).balance;
         vm.prank(bob);
-        uint256 id2 = urn.commit{value: 1 ether}(1, 0);
-        assertEq(address(pool).balance, poolBeforeBob + 0.1 ether);
+        uint256 id2 = urn.commit{value: price}(1, 0);
+        assertEq(address(pool).balance, poolBeforeBob + price / 10);
         (,,, uint256 target2,,) = urn.commits(id2);
         arb.setHash(target2, keccak256("elysium-fork-2"));
         arb.setNumber(target2 + 1);

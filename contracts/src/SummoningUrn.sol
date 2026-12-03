@@ -53,7 +53,8 @@ contract SummoningUrn is Ownable2Step, ExpiringPause, ReentrancyGuard {
     address payable public immutable pool;
     address public immutable treasury;
 
-    uint256 public price = 1 ether;
+    /// @notice Price of one Shade in HYPE wei. Defaults to 0.25 HYPE; the owner may change it once, before the first commit.
+    uint256 public price = 0.25 ether;
     uint16 public waveCap = GENESIS_WAVE;
 
     /// @notice HYPE held for Shade payouts, including escrow.
