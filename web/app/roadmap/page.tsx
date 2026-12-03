@@ -58,7 +58,7 @@ export default function RoadmapPage() {
 
       <section aria-label="Changelog">
         <SectionHead index="01" label="Changelog" title={<>Shipped, <span className="em">onchain</span></>}>
-          Release notes for what is live today. Every contract below is deployed and verified.
+          Release notes for what is live today. The AETHROS contracts are deployed and source-verified; the token is a standard Montra ERC-20.
         </SectionHead>
         <div className="flex flex-col gap-6">
           {RELEASES.map((r) => (
