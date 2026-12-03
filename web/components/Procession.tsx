@@ -201,14 +201,27 @@ function Drawer({ item, onClose }: { item: Item | null; onClose: () => void }) {
         </div>
         <div className="flex flex-col gap-7 p-5 sm:p-7">
           <div className={`relative overflow-hidden rounded-lg border border-line ${shown.tier === 3 ? "gold-ring" : ""}`}>
+            {/* The tile art (already cached) shows at once; the full card fades in over it. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={shown.id ? `/api/card/${shown.id}` : shown.src}
-              alt={shown.id ? `Shade ${shown.title}, ${t.name}` : `A sample ${t.name} Shade`}
-              width={1000}
-              height={1000}
+              src={shown.src}
+              alt={shown.id ? "" : `A sample ${t.name} Shade`}
+              width={512}
+              height={512}
               className="block aspect-square h-auto w-full"
             />
+            {shown.id && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                key={shown.id}
+                src={`/api/card/${shown.id}`}
+                alt={`Shade ${shown.title}, ${t.name}`}
+                width={1000}
+                height={1000}
+                onLoad={(e) => e.currentTarget.classList.remove("opacity-0")}
+                className="absolute inset-0 block h-full w-full opacity-0 transition-opacity duration-700"
+              />
+            )}
             {shown.tier === 4 && <span className="foil" />}
           </div>
           <div>
