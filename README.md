@@ -4,6 +4,8 @@ AETHROS is an NFT and gacha dApp on Elysium, an Arbitrum Orbit L2 that settles t
 
 Each **Shade** is an ERC-721 with its own locked ERC-6551 wallet that holds real HYPE. Shades are obtained through a commit-reveal gacha (**Summon**), earn rewards (**Harvest**), and can be cashed out by burning the NFT (**Ascend**). The full specification is in [docs/DESIGN.md](docs/DESIGN.md); verified chain facts are in [docs/chain.md](docs/chain.md).
 
+A summon costs **0.25 HYPE** (the `SummoningUrn` default). A Shade wallet holds 0.5x to 8x that price, which is 0.125 to 2 HYPE.
+
 > Status: pre-launch, unaudited. Use at your own risk.
 
 ## Randomness and known limitations

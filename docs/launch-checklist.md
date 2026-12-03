@@ -25,10 +25,10 @@ only after the owner has confirmed the amount.
 - [ ] Broadcast `script/Deploy.s.sol` with the verifier flags. `deployments/elysium.json` is written with `chainId`, the addresses and `deployBlock`.
 - [ ] Check the script output: on the NFT, the Pool and the Urn, `owner` is the deployer and `pendingOwner` is `OWNER` (or there is no pending owner when `OWNER` is the deployer).
 - [ ] `OWNER` calls `acceptOwnership()` on the NFT, the Pool and the Urn. Confirm `owner()` on all three and that `pendingOwner()` is zero.
-- [ ] `waveCap()` is `333` and `maxPerTx()` is `5`.
+- [ ] `price()` is `250000000000000000` (0.25 HYPE), `waveCap()` is `333` and `maxPerTx()` is `5`.
 - [ ] `treasury()` on the Urn is the intended Treasury address.
 - [ ] All contracts are verified on the explorer.
-- [ ] After a separate confirmation of the amount, the urn owner runs `script/SeedReserve.s.sol` with `SEED_WEI` and `CONFIRM_SEED_WEI` set to the same value. Check `reserve()` and `currentMaxTier(1)`.
+- [ ] Optional: after a separate confirmation of the amount (about 19 HYPE covers roughly 10 concurrent batches that can still hit Mythic at the 0.25 HYPE price; the sale also works unseeded), the urn owner runs `script/SeedReserve.s.sol` with `SEED_WEI` and `CONFIRM_SEED_WEI` set to the same value. Check `reserve()` and `currentMaxTier(1)`.
 - [ ] Set the NFT base URI to the production metadata URL.
 
 ## Keeper

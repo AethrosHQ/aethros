@@ -73,7 +73,7 @@ The owner agreed on the "Broker NFT + Gacha" concept in the style of StonkBroker
 ## 5. Mechanics (specification)
 
 ### 5.1 Summon (commit-reveal)
-- **Price:** 1 HYPE per summon, at most 10 per transaction. The price can only be changed by the owner before the first summon.
+- **Price:** 0.25 HYPE per summon (the contract default, so a fresh deploy needs no `setPrice` call), at most 10 per transaction. The price can only be changed by the owner before the first summon.
 - **Supply:** at most **3,333 Shades**. Once sold out, summon closes.
 - **Step 1, `commit(count, minMaxTier)`:** the user pays `count × price`. The contract stores a commit containing the user, the count, its `maxTier` (see below) and a target block (current L2 block + 2). `minMaxTier` is the lowest tier cap the user accepts, normally the one the UI showed: if other commits land first and the cap drops below it, the commit reverts with `MaxTierBelowMinimum` instead of summoning at a worse cap.
 - **Step 2, `reveal(commitId)`:** callable by anyone once the target block has passed. The random seed is computed from `keccak256(arbBlockHash(target), commitId, user, i)`. That seed determines tier and traits.
@@ -95,17 +95,18 @@ The owner agreed on the "Broker NFT + Gacha" concept in the style of StonkBroker
 - **Odds in the UI are written as "up to"**, plus the current `maxTier` information (for example "Mythic available: yes/no") before the user pays.
 - **Tiers and wallet contents:**
 
-| Tier | Odds | Wallet contents (× price) | Harvest weight |
-|---|---|---|---|
-| Common | 60% | 0.5× | 1 |
-| Rare | 25% | 0.8× | 2 |
-| Epic | 10% | 1.5× | 4 |
-| Legendary | 4% | 3× | 10 |
-| Mythic | 1% | 8× | 30 |
+| Tier | Odds | Wallet contents (× price) | At 0.25 HYPE | Harvest weight |
+|---|---|---|---|---|
+| Common | 60% | 0.5× | 0.125 HYPE | 1 |
+| Rare | 25% | 0.8× | 0.2 HYPE | 2 |
+| Epic | 10% | 1.5× | 0.375 HYPE | 4 |
+| Legendary | 4% | 3× | 0.75 HYPE | 10 |
+| Mythic | 1% | 8× | 2 HYPE | 30 |
 
 - **Expected value** is exactly 0.85×, equal to the Reserve's share. The Reserve's contents therefore fluctuate randomly. If the initial capital is small, high tiers will often be "unavailable".
-- **Initial Reserve capital (real HYPE, amount decided by the owner):**
-  - About 75 HYPE is enough for roughly 10 concurrent batches that can still hit Mythic.
+- **Initial Reserve capital (real HYPE, optional, amount decided by the owner):**
+  - Seeding is optional. The sale works with no seed, but high tiers are then often "unavailable".
+  - About 19 HYPE (75 prices' worth at 0.25 HYPE per summon) is enough for roughly 10 concurrent batches that can still hit Mythic.
   - With less capital, high tiers will more often be "unavailable".
 - **Sale closing:** anyone can call `closeSale()`:
   - once all 3,333 Shades are minted;
