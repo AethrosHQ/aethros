@@ -11,6 +11,7 @@ const nextConfig = {
       "./node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-*-normal.woff",
     ],
     "/api/pfp/[id]": ["./public/layers/**/*"],
+    "/api/sample/[i]": ["./public/layers/**/*"],
     "/opengraph-image": [
       "./public/layers/**/*",
       "./node_modules/geist/dist/fonts/geist-sans/Geist-SemiBold.ttf",
