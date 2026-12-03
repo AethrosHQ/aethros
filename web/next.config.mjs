@@ -7,9 +7,10 @@ const nextConfig = {
   outputFileTracingIncludes: {
     "/api/card/[id]": [
       "./public/layers/**/*",
-      "./public/brand/*",
-      "./node_modules/@fontsource/cinzel/files/*.woff",
+      "./node_modules/@fontsource/cinzel/files/cinzel-latin-*-normal.woff",
+      "./node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-*-normal.woff",
     ],
+    "/api/pfp/[id]": ["./public/layers/**/*"],
   },
   webpack: (config) => {
     config.resolve.fallback = { ...config.resolve.fallback, "pino-pretty": false, lokijs: false, encoding: false };

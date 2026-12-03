@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ContractFunctionExecutionError, ContractFunctionRevertedError, encodeErrorResult, HttpRequestError, parseEther } from "viem";
 import { harvestPoolAbi } from "../lib/abi";
 import { friendlyError, revertName } from "../lib/errors";
-import { formatCountdown, formatHype, percent, shortAddress } from "../lib/format";
+import { formatCountdown, formatHype, formatHypeFixed, percent, shortAddress } from "../lib/format";
 import { bountyPreview, harvestTiming } from "../lib/harvest";
 import {
   advanceCursor,
@@ -34,6 +34,16 @@ describe("formatHype", () => {
   it("groups thousands only on request", () => {
     expect(formatHype(parseEther("1234567.5"))).toBe("1234567.5");
     expect(formatHype(parseEther("1234567.5"), 2, true)).toBe("1,234,567.5");
+  });
+});
+
+describe("formatHypeFixed", () => {
+  it("keeps at least two decimals and at most four", () => {
+    expect(formatHypeFixed(0n)).toBe("0.00");
+    expect(formatHypeFixed(parseEther("0.8"))).toBe("0.80");
+    expect(formatHypeFixed(parseEther("8"))).toBe("8.00");
+    expect(formatHypeFixed(parseEther("2.45126"))).toBe("2.4512");
+    expect(formatHypeFixed(parseEther("1.5"), 0)).toBe("1.5");
   });
 });
 

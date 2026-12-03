@@ -12,16 +12,19 @@ export type TierInfo = {
   multBps: number;
   /** Harvest weight. */
   weight: number;
-  /** Accent colour used across the UI. */
+  /** Tier colour, used for the card frame and as the accent across the UI. */
   color: string;
+  /** Highlight and shadow of the tier metal, for the card frame gradient. */
+  hi: string;
+  lo: string;
 };
 
 export const TIERS: readonly TierInfo[] = [
-  { id: 0, name: "Common", oddsBps: 6000, multBps: 5000, weight: 1, color: "#a9b6c8" },
-  { id: 1, name: "Rare", oddsBps: 2500, multBps: 8000, weight: 2, color: "#5eead4" },
-  { id: 2, name: "Epic", oddsBps: 1000, multBps: 15000, weight: 4, color: "#c4b5fd" },
-  { id: 3, name: "Legendary", oddsBps: 400, multBps: 30000, weight: 10, color: "#f6d36b" },
-  { id: 4, name: "Mythic", oddsBps: 100, multBps: 80000, weight: 30, color: "#d9fbff" },
+  { id: 0, name: "Common", oddsBps: 6000, multBps: 5000, weight: 1, color: "#8A93A6", hi: "#C9D0DC", lo: "#545C6E" },
+  { id: 1, name: "Rare", oddsBps: 2500, multBps: 8000, weight: 2, color: "#3CC2B8", hi: "#A6F0E8", lo: "#1E7F80" },
+  { id: 2, name: "Epic", oddsBps: 1000, multBps: 15000, weight: 4, color: "#9B6BFF", hi: "#D2BEFF", lo: "#5A35B5" },
+  { id: 3, name: "Legendary", oddsBps: 400, multBps: 30000, weight: 10, color: "#E3A92F", hi: "#FFE08A", lo: "#9C6A14" },
+  { id: 4, name: "Mythic", oddsBps: 100, multBps: 80000, weight: 30, color: "#BFF6FF", hi: "#F7FEFF", lo: "#5FB8CC" },
 ];
 
 export const tierInfo = (tier: number): TierInfo => TIERS[Math.max(0, Math.min(TIERS.length - 1, tier))];

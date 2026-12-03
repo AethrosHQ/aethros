@@ -17,6 +17,16 @@ export function formatHype(wei: bigint, decimals = 4, group = false): string {
   return neg && out !== "0" ? `-${out}` : out;
 }
 
+/**
+ * HYPE amount for display with a fixed minimum of fractional digits: at least `min`, at most
+ * `max` (trailing zeros past `min` trimmed). Rounds toward zero, like formatHype. "0.80", "2.4512".
+ */
+export function formatHypeFixed(wei: bigint, min = 2, max = 4): string {
+  const s = formatHype(wei, max);
+  const [int, frac = ""] = s.split(".");
+  return min > 0 ? `${int}.${frac.padEnd(min, "0")}` : s;
+}
+
 /** Shortens an address to 0x1234…abcd. */
 export function shortAddress(addr: string): string {
   return addr.length > 12 ? `${addr.slice(0, 6)}…${addr.slice(-4)}` : addr;
