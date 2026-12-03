@@ -29,7 +29,15 @@ const EXPECTED_COUNTS = { background: 9, aura: 5, shroud: 8, eyes: 10, obol: 5, 
 const EXPECTED_RULES = {
   auraIndexEqualsTier: true,
   obolIndexEqualsTier: true,
-  background: { aetherIndex: 8, aetherMinTier: 4, rareSceneIndices: [6, 7], fallbackIndex: 0 },
+  background: {
+    aetherIndex: 8,
+    aetherMinTier: 4,
+    rareScenes: [
+      { index: 6, bps: 300 },
+      { index: 7, bps: 300 },
+    ],
+    flatIndices: [0, 1, 2, 3, 4, 5],
+  },
   shroud: { gildedIndex: 7, gildedMinTier: 3, fallbackIndex: 0 },
   noneIndex: { head: 0, neck: 0, item: 0 },
   itemNoneWeightBps: 4000,

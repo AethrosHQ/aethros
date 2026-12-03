@@ -108,11 +108,24 @@
     "background": {
       "aetherIndex": 8,
       "aetherMinTier": 4,
-      "rareSceneIndices": [
-        6,
-        7
+      "rareScenes": [
+        {
+          "index": 6,
+          "bps": 300
+        },
+        {
+          "index": 7,
+          "bps": 300
+        }
       ],
-      "fallbackIndex": 0
+      "flatIndices": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
     },
     "shroud": {
       "gildedIndex": 7,

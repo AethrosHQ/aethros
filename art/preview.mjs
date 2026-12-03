@@ -8,20 +8,20 @@
 //   node art/preview.mjs --sheet out.png <layer> [size]
 //       -> every variant of one layer on a plain base Shade
 //
-// Combinations follow the manifest rules: aura and obol index equal the tier,
-// the Aether background only appears for Mythic, the Gilded shroud only for
-// tier >= 3, the held item is None about 40% of the time, and the accessory
-// cap (manifest.rules.accessoryCap) keeps at most two of head / neck / item.
+// The grid uses seeded random 32-byte seeds and derives every Shade with derive.mjs, the same
+// rules as the chain-backed card, so it only shows combinations that can be minted. Tiers are
+// drawn at the real odds, with at least 2 Mythic and 3 Legendary tiles.
 
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
+import { traitsFromSeed } from "./derive.mjs";
 
 const ART_DIR = dirname(fileURLToPath(import.meta.url));
 const LAYER_DIR = join(ART_DIR, "..", "web", "public", "layers");
 const manifest = JSON.parse(readFileSync(join(ART_DIR, "manifest.json"), "utf8"));
-const { order, counts, rules } = manifest;
+const { order, counts } = manifest;
 const SHEET_BG = { r: 11, g: 16, b: 32, alpha: 1 }; // ink
 
 const layerPath = (name, i) => join(LAYER_DIR, name, `${i}.png`);
@@ -49,51 +49,32 @@ function rng(seed) {
   };
 }
 
-/** One seeded trait set for a tier, applying the manifest rules. */
-function traitsFor(rand, tier) {
-  const pick = (n) => Math.floor(rand() * n);
-  const bgRule = rules.background;
-  let background;
-  if (tier >= bgRule.aetherMinTier && rand() < 0.6) background = bgRule.aetherIndex;
-  else {
-    // rare scenes are drawn less often than flat fields
-    background = rand() < 0.2 ? bgRule.rareSceneIndices[pick(bgRule.rareSceneIndices.length)] : pick(6);
-  }
-  const sh = rules.shroud;
-  let shroud = pick(counts.shroud);
-  if (tier >= sh.gildedMinTier && rand() < 0.35) shroud = sh.gildedIndex;
-  if (shroud === sh.gildedIndex && tier < sh.gildedMinTier) shroud = sh.fallbackIndex;
-  const optional = (layer, noneBps) =>
-    rand() * 10000 < noneBps ? rules.noneIndex[layer] : 1 + pick(counts[layer] - 1);
-  const t = {
-    background,
-    aura: tier,
-    shroud,
-    eyes: pick(counts.eyes),
-    obol: tier,
-    head: optional("head", 2500),
-    neck: optional("neck", 3500),
-    item: optional("item", rules.itemNoneWeightBps),
-  };
-  return applyAccessoryCap(t);
-}
+/** Tier odds in basis points, as in SummoningUrn: Common, Rare, Epic, Legendary, Mythic. */
+const TIER_ODDS_BPS = [6000, 2500, 1000, 400, 100];
+/** Minimum tiles per tier on the sheet, so every tier and enough of the top two show up. */
+const TIER_MIN = [1, 1, 1, 3, 2];
 
-/**
- * The visible-trait cap from manifest.rules.accessoryCap: at most `max` of the
- * accessory layers are set; extra ones become None in `dropOrder`. The web app
- * applies the same rule to chain-derived traits.
- */
-function applyAccessoryCap(t) {
-  const cap = rules.accessoryCap;
-  let shown = cap.layers.filter((n) => t[n] !== rules.noneIndex[n]).length;
-  for (const n of cap.dropOrder) {
-    if (shown <= cap.max) break;
-    if (t[n] !== rules.noneIndex[n]) {
-      t[n] = rules.noneIndex[n];
-      shown--;
+/** Tiers for `n` tiles: drawn at the real odds, then topped up to TIER_MIN by replacing Commons. */
+function previewTiers(rand, n) {
+  const tiers = Array.from({ length: n }, () => {
+    let r = rand() * 10_000;
+    for (let t = 0; t < TIER_ODDS_BPS.length; t++) if ((r -= TIER_ODDS_BPS[t]) < 0) return t;
+    return 0;
+  });
+  for (let t = TIER_MIN.length - 1; t >= 0; t--) {
+    while (tiers.filter((x) => x === t).length < TIER_MIN[t]) {
+      const commons = tiers.flatMap((x, i) => (x === 0 ? [i] : []));
+      tiers[commons[Math.floor(rand() * commons.length)]] = t;
     }
   }
-  return t;
+  return tiers;
+}
+
+/** A seeded random 32-byte seed, as hex. */
+function randomSeed(rand) {
+  let hex = "0x";
+  for (let i = 0; i < 32; i++) hex += Math.floor(rand() * 256).toString(16).padStart(2, "0");
+  return hex;
 }
 
 async function grid(tiles, cols, tile, gap, file, circle = false) {
@@ -147,10 +128,10 @@ async function main() {
 
   const seed = Number(args[0] ?? 0x5ade);
   const rand = rng(seed);
-  // tiers cycle so every row shows the full ladder at least once
-  const tiers = [0, 1, 2, 3, 4, 0, 1, 0, 2, 3, 1, 4, 0, 2, 1, 4, 3, 0, 1, 2, 0, 3, 4, 1];
-  // eyes step through every variant so the sheet shows the whole range
-  const sets = tiers.map((t, n) => ({ ...traitsFor(rand, t), eyes: (n * 7) % counts.eyes }));
+  // random on-chain-style seeds through the shared derivation, so the sheet only shows Shades
+  // that can exist; tiers follow the real odds with a guaranteed minimum of the rare ones
+  const tiers = previewTiers(rand, 24);
+  const sets = tiers.map((t) => traitsFromSeed(randomSeed(rand), t));
 
   const big = [];
   const small = [];

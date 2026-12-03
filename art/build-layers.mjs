@@ -1355,7 +1355,17 @@ const LAYERS = [
 const RULES = {
   auraIndexEqualsTier: true,
   obolIndexEqualsTier: true,
-  background: { aetherIndex: 8, aetherMinTier: 4, rareSceneIndices: [6, 7], fallbackIndex: 0 },
+  // Background: roll = ((b0 << 8) | b8) % 10000 walks the rare scenes (cumulative bps), else a flat
+  // field flatIndices[b0 % length]. Aether is forced at aetherMinTier and above, and only there.
+  background: {
+    aetherIndex: 8,
+    aetherMinTier: 4,
+    rareScenes: [
+      { index: 6, bps: 300 },
+      { index: 7, bps: 300 },
+    ],
+    flatIndices: [0, 1, 2, 3, 4, 5],
+  },
   shroud: { gildedIndex: 7, gildedMinTier: 3, fallbackIndex: 0 },
   noneIndex: { head: 0, neck: 0, item: 0 },
   itemNoneWeightBps: 4000,
