@@ -10,7 +10,8 @@
 //
 // Combinations follow the manifest rules: aura and obol index equal the tier,
 // the Aether background only appears for Mythic, the Gilded shroud only for
-// tier >= 3, and the held item is None about 40% of the time.
+// tier >= 3, the held item is None about 40% of the time, and the accessory
+// cap (manifest.rules.accessoryCap) keeps at most two of head / neck / item.
 
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -74,9 +75,24 @@ function traitsFor(rand, tier) {
     neck: optional("neck", 3500),
     item: optional("item", rules.itemNoneWeightBps),
   };
-  // keep at most four visible traits beyond the Shade itself
-  // (background, aura, and two of head / neck / item)
-  if (t.head && t.neck && t.item) t.neck = rules.noneIndex.neck;
+  return applyAccessoryCap(t);
+}
+
+/**
+ * The visible-trait cap from manifest.rules.accessoryCap: at most `max` of the
+ * accessory layers are set; extra ones become None in `dropOrder`. The web app
+ * applies the same rule to chain-derived traits.
+ */
+function applyAccessoryCap(t) {
+  const cap = rules.accessoryCap;
+  let shown = cap.layers.filter((n) => t[n] !== rules.noneIndex[n]).length;
+  for (const n of cap.dropOrder) {
+    if (shown <= cap.max) break;
+    if (t[n] !== rules.noneIndex[n]) {
+      t[n] = rules.noneIndex[n];
+      shown--;
+    }
+  }
   return t;
 }
 

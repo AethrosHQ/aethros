@@ -33,6 +33,7 @@ const EXPECTED_RULES = {
   shroud: { gildedIndex: 7, gildedMinTier: 3, fallbackIndex: 0 },
   noneIndex: { head: 0, neck: 0, item: 0 },
   itemNoneWeightBps: 4000,
+  accessoryCap: { layers: ["head", "neck", "item"], max: 2, dropOrder: ["neck", "item", "head"] },
 };
 // variants that are intentionally empty
 const EMPTY = new Set(["aura/0", "head/0", "neck/0", "item/0"]);

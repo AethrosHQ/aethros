@@ -1359,6 +1359,12 @@ const RULES = {
   shroud: { gildedIndex: 7, gildedMinTier: 3, fallbackIndex: 0 },
   noneIndex: { head: 0, neck: 0, item: 0 },
   itemNoneWeightBps: 4000,
+  // Visible-trait cap: a Shade shows at most four traits beyond itself (its
+  // background, its aura and at most `max` of these accessories). When more
+  // than `max` accessories are drawn, the first ones in `dropOrder` that are
+  // set become None until the cap holds. The preview and the web app both
+  // apply this after deriving the raw indices.
+  accessoryCap: { layers: ["head", "neck", "item"], max: 2, dropOrder: ["neck", "item", "head"] },
 };
 
 // ---------------------------------------------------------------------------
