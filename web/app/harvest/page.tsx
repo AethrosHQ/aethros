@@ -11,7 +11,7 @@ export default function HarvestPage() {
   return (
     <>
       <PageTitle kicker="Protocol / Harvest" title={<>The daily <span className="em">harvest</span></>}>
-        The pool collects 10% of every summon and 5% of every Ascend. Once every 24 hours anyone can harvest it: the
+        The pool collects 10% of every summon, 5% of every Ascend and, from launch, 50% of AETHROS token fees. Once every 24 hours anyone can harvest it: the
         HYPE is shared across living Shades by tier weight, and the caller keeps a small bounty.
       </PageTitle>
       <HarvestClient />

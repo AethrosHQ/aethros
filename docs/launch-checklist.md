@@ -37,6 +37,14 @@ only after the owner has confirmed the amount.
 - [ ] The keeper account is funded well above 0.05 HYPE (it logs a warning below that) and is watched.
 - [ ] The keeper starts, logs the right urn and pool addresses, and reveals a first test summon.
 
+## Fee share (after the token launches on Montra)
+
+- [ ] Create a dedicated fee wallet. It must differ from the keeper's gas wallet and from the owner's main wallet. Set it as the creator fee recipient on Montra.
+- [ ] Set `FEE_WALLET_PK` (the fee wallet key) and `FEE_OWNER_ADDRESS` (where the owner's half goes) on the keeper host. The defaults are 50/50, a daily split, a 0.1 HYPE minimum and a 0.02 HYPE gas buffer; see `keeper/README.md`.
+- [ ] Restart the keeper and check the `fee share on` line shows the right wallet, owner address and pool share.
+- [ ] After the first split, check the pool's `undistributed` rose and the owner address received its half.
+- [ ] If Montra pays fees in the token itself, swap them to HYPE in the fee wallet first. The keeper only forwards native HYPE.
+
 ## Web
 
 - [ ] `cd web && npm run sync` after deploy, so `lib/abi.ts` and `lib/deployments/elysium.json` (with `deployBlock`) are current. Commit the output.

@@ -136,6 +136,7 @@ The owner agreed on the "Broker NFT + Gacha" concept in the style of StonkBroker
   - Each Shade has `pending = weight × (acc − debt)`.
   - `settle(tokenIds[])` (anyone may call) moves `pending` into the Shade's wallet.
   - Ascend runs `settle` automatically first.
+- **Token fee share.** When the AETHROS token launches on Montra, 50% of the creator trading fees are forwarded to the Harvest Pool once a day by the keeper, and shared with every living Shade by tier weight. The other 50% goes to the project. The keeper forwards native HYPE from a dedicated fee wallet with plain transfers (the pool's `receive()` adds them to `undistributed`); there is no new contract. See `keeper/README.md`.
 - The **Shade value** displayed anywhere = wallet balance + pending.
 - **Socket for the token:** `setBooster(address)` is set by the owner **once**. The booster contract may call `setBoost(tokenId, bps)`, which settles first and then changes the weight. Effective weight = tier weight × bps / 10,000. Default 10,000.
 - **Booster limits**, so the owner cannot drain the Pool through a booster:

@@ -38,6 +38,43 @@ npm test
 npm start
 ```
 
+## Fee share
+
+When the AETHROS token launches on Montra, the creator trading fees are split 50/50: half goes to
+the HarvestPool (shared with every living Shade by tier weight at the next `harvest()`), half to
+the owner. The keeper does the forwarding; there is no new contract.
+
+**Setup.**
+
+1. Create a dedicated fee wallet and set it as the creator fee recipient on Montra. It must be a
+   different wallet from the keeper's gas wallet (`KEEPER_PK`) and from the owner's main wallet.
+   The keeper never needs the owner's main key.
+2. Give the keeper the fee wallet's key as `FEE_WALLET_PK` and the owner's receiving address as
+   `FEE_OWNER_ADDRESS`. Without `FEE_WALLET_PK` the feature is off.
+
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `FEE_WALLET_PK` | fee wallet key; optional, unset means off | none |
+| `FEE_OWNER_ADDRESS` | receives the owner's half; required when `FEE_WALLET_PK` is set | none |
+| `FEE_POOL_BPS` | pool share in basis points, 0 to 10000 | `5000` |
+| `FEE_MIN_SPLIT_WEI` | do nothing below this distributable amount | `100000000000000000` (0.1 HYPE) |
+| `FEE_GAS_BUFFER_WEI` | always left in the fee wallet to pay gas | `20000000000000000` (0.02 HYPE) |
+| `FEE_SPLIT_INTERVAL_SEC` | minimum time between splits | `86400` |
+
+The config is validated at startup: bps in range, valid addresses, `FEE_OWNER_ADDRESS` is not the
+pool, and the fee wallet is not the keeper wallet.
+
+**What happens each day.** After reveals and harvest, once per interval the keeper reads the fee
+wallet's HYPE balance and takes `distributable = balance - gas buffer`. Below the minimum it does
+nothing. Otherwise it sends `distributable * FEE_POOL_BPS / 10000` to the pool as a plain value
+transfer (the pool's `receive()` adds it to `undistributed`), then the remainder to
+`FEE_OWNER_ADDRESS`, awaits both receipts and logs one line with both amounts and both tx hashes.
+If the pool transfer fails the owner share is not sent and the split is retried next interval.
+Any error here is caught on its own and never delays reveals.
+
+**Native HYPE only.** The keeper forwards native HYPE. If Montra pays fees in the token itself,
+swap them to HYPE in the fee wallet first; token balances are ignored.
+
 ## Local development on an anvil fork
 
 Anvil forks have no ArbSys precompile, so a dev stand-in is installed at `0x64`.
