@@ -247,7 +247,7 @@ contract SummoningUrn is Ownable2Step, ExpiringPause, ReentrancyGuard {
 
     /// @notice Raises the wave cap. It must grow, stay within 3,333, and either jump by at least
     ///         `MIN_WAVE_STEP` (333) or go straight to 3,333. Every raise restarts the idle timers, so
-    ///         the minimum step bounds how often an owner can keep a quiet sale open (about 9 times).
+    ///         the minimum step bounds how often an owner can keep a quiet sale open (at most 10 times).
     function setWaveCap(uint16 cap) external onlyOwner {
         if (cap <= waveCap || cap > MAX_SUPPLY) revert InvalidWaveCap();
         if (cap != MAX_SUPPLY && cap < uint256(waveCap) + MIN_WAVE_STEP) revert WaveStepTooSmall();

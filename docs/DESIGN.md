@@ -112,7 +112,7 @@ The owner agreed on the "Broker NFT + Gacha" concept in the style of StonkBroker
   - once the current wave still has room and nobody has summoned for **30 days**;
   - once the current wave is full and nobody has summoned for **90 days** (so a sale whose next wave never opens still ends).
 
-  Opening a new wave restarts both timers. To stop an owner from keeping a quiet sale open indefinitely with tiny raises, `waveCap` can only grow by at least **333** at a time (or jump straight to 3,333), so the timers can be refreshed at most about 9 times.
+  Opening a new wave restarts both timers. To stop an owner from keeping a quiet sale open indefinitely with tiny raises, `waveCap` can only grow by at least **333** at a time (or jump straight to 3,333), so the timers can be refreshed at most 10 times.
 
   Nothing can close the sale before the first summon. Closing ends summon and moves the Free Reserve (including the initial capital) to the Harvest Pool. This is the only way funds leave the Reserve other than reveals, and all of it lands with holders, not the owner. None of these paths needs the owner.
 
@@ -217,7 +217,7 @@ ERC-2981 royalty of **5%** goes to the Treasury.
 - **Style: "Porcelain Shades".** Flat vector illustration on a shared 1024×1024 canvas: one ink line, cel shading with one shadow tone per material, and a cyan rim light from above (the Aether). A white hooded shroud, a void face with glowing eyes, and Charon's obol bitten in the teeth.
 - **Tier = coin metal + aura:** bronze obol (Common), silver drachma (Rare), electrum with wisp flames (Epic), gold stater with a gold rim (Legendary), radiant aether coin on the Aether background (Mythic).
 - **Layers** (composited in this order; names and counts in `art/manifest.json`): background, aura, shroud, eyes, obol, head, neck, item. Aura and obol equal the tier; head, neck and item can be None.
-- **Traits are derived from the onchain `seed`** (`web/lib/traits.ts`), with every count and rule read from the manifest. There is no need to pre-generate 3,333 images. At most two of head, neck and item are shown (`rules.accessoryCap`), so a Shade never carries more than four visible traits.
+- **Traits are derived from the onchain `seed`** (`web/lib/traits.ts`), with every count and rule read from the manifest. There is no need to pre-generate 3,333 images. At most two of head, neck and item are shown (`rules.accessoryCap`), so a Shade never carries more than four visible traits. The two rare scenes (Trading Floor Ruins, Temple) come from a basis-point roll, about 3% each; the Aether background belongs to Mythics only. `art/derive.mjs` is the reference derivation (the preview uses it), and the web port is tested against it.
 - **Production:** the SVG sources are generated deterministically by `art/build-layers.mjs` and checked by `art/check-layers.mjs`. Trait counts must be final before mint, because derivation is a modulo of the counts.
 - **AETHROS logo and wordmark:** a struck gold obol with a Shade in relief, and stroke-built lapidary capitals.
 
