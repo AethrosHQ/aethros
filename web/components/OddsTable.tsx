@@ -2,7 +2,7 @@ import { multLabel, oddsLabel, TIERS, tierValue, type TierAvailability } from "@
 import { Hype, TierDot } from "./ui";
 
 // A curated preview Shade per tier (index into PROCESSION_SHADES / the /api/sample route).
-const SAMPLE_BY_TIER = [3, 4, 0, 2, 1];
+export const SAMPLE_BY_TIER = [3, 4, 0, 2, 1];
 
 /**
  * One comparison row per tier: probability, wallet multiple, harvest weight, availability now.

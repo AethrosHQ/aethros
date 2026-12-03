@@ -59,6 +59,7 @@ export function Ticker() {
         </Item>
         <Item label="Randomness">ArbSys block hash</Item>
         <Item label="Supply cap">{MAX_SUPPLY.toLocaleString("en-US")}</Item>
+        <Item label="Points">Season 1</Item>
       </Strip>
     );
   }
@@ -135,6 +136,7 @@ function LiveTicker() {
           dash
         )}
       </Item>
+      <Item label="Points">Season 1</Item>
     </Strip>
   );
 }

@@ -99,6 +99,20 @@ export default function Home() {
             </SectionHead>
           }
         />
+        <Link
+          href="/points"
+          className="rv group mt-10 flex items-center justify-between gap-4 border-y border-line py-4 transition-colors hover:border-line-strong sm:mt-12"
+        >
+          <span className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-5">
+            <span className="label shrink-0">Obol Points · Season 1</span>
+            <span className="text-[15px] text-fg-muted transition-colors group-hover:text-fg">
+              Hold a Shade, earn Obol Points toward the token airdrop
+            </span>
+          </span>
+          <span aria-hidden className="shrink-0 font-mono text-fg-faint transition-transform duration-500 ease-expo group-hover:translate-x-1 group-hover:text-accent">
+            →
+          </span>
+        </Link>
       </section>
 
       {/* Odds */}

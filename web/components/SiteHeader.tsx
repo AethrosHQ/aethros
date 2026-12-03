@@ -11,6 +11,7 @@ const NAV: Array<{ href: string; label: string; external?: boolean }> = [
   { href: "/summon", label: "Summon" },
   { href: "/shades", label: "My Shades" },
   { href: "/harvest", label: "Harvest" },
+  { href: "/points", label: "Points" },
   { href: "/collection", label: "Collection" },
   { href: DOCS_URL, label: "Docs", external: true },
 ];

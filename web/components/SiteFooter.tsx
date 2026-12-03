@@ -28,6 +28,7 @@ export function SiteFooter() {
           <Link className={linkCls} href="/summon">Summon</Link>
           <Link className={linkCls} href="/shades">My Shades</Link>
           <Link className={linkCls} href="/harvest">Harvest</Link>
+          <Link className={linkCls} href="/points">Points</Link>
           <Link className={linkCls} href="/collection">Collection</Link>
         </nav>
         <nav aria-label="Resources" className="flex flex-col gap-2.5 text-[13px]">

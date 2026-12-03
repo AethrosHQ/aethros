@@ -8,6 +8,7 @@ const LIVE_AT_LAUNCH: Array<{ what: string; detail: string }> = [
   { what: "Summon", detail: "commit / reveal on the SummoningUrn" },
   { what: "My Shades", detail: "wallet values, settle, Ascend, PFP download" },
   { what: "Harvest", detail: "daily distribution with a caller bounty" },
+  { what: "Points", detail: "Obol Points by tier and time held, Season 1" },
   { what: "Collection", detail: "Reserve, escrow, tier spread, leaderboard" },
 ];
 

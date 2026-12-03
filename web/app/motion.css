@@ -130,6 +130,17 @@ html.motion .hairline.rv-line {
 html.motion .hairline.rv-line.is-in {
   transform: scaleX(1);
 }
+/* A data bar inside a staggered list: draws in with its rows (the list, not the bar, is observed). */
+.bar-in {
+  transform-origin: left center;
+}
+html.motion .rv-stagger .bar-in {
+  transform: scaleX(0);
+  transition: transform 1.6s var(--ease-expo) var(--d, 0ms);
+}
+html.motion .rv-stagger.is-in .bar-in {
+  transform: scaleX(1);
+}
 
 /* Load-time entrance for content above the fold (no observer, no JS needed to start). */
 html.motion .intro {
