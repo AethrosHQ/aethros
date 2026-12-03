@@ -1,7 +1,7 @@
 "use client";
 import { useReadContract } from "wagmi";
 import { formatHype } from "@/lib/format";
-import { MAX_SUPPLY } from "@/lib/protocol";
+import { DEFAULT_PRICE_WEI, MAX_SUPPLY } from "@/lib/protocol";
 import { summoningUrnAbi } from "@/lib/abi";
 import { useAddresses, useDeployment } from "@/lib/deployment-context";
 import { tierAvailability } from "@/lib/tiers";
@@ -56,7 +56,7 @@ export function HomeStats() {
 
 export function HomeOdds() {
   const deployed = useDeployment();
-  return deployed ? <LiveOdds /> : <OddsTable rich tiers={null} caption="Tier odds, wallet multiples and harvest weights" />;
+  return deployed ? <LiveOdds /> : <OddsTable rich tiers={null} price={DEFAULT_PRICE_WEI} caption="Tier odds, wallet multiples and harvest weights" />;
 }
 
 function LiveOdds() {

@@ -3,6 +3,7 @@ import { ContractFunctionExecutionError, ContractFunctionRevertedError, encodeEr
 import { harvestPoolAbi } from "../lib/abi";
 import { friendlyError, revertName } from "../lib/errors";
 import { formatCountdown, formatHype, formatHypeFixed, percent, shortAddress } from "../lib/format";
+import { DEFAULT_PRICE_WEI } from "../lib/protocol";
 import { bountyPreview, harvestTiming } from "../lib/harvest";
 import {
   advanceCursor,
@@ -69,9 +70,10 @@ describe("tiers", () => {
     expect(ev).toBeCloseTo(0.85, 10);
   });
   it("tier values match the Urn", () => {
-    const price = parseEther("1");
+    const price = DEFAULT_PRICE_WEI;
+    expect(price).toBe(parseEther("0.25"));
     expect(TIERS.map((t) => tierValue(price, t.id))).toEqual(
-      ["0.5", "0.8", "1.5", "3", "8"].map((v) => parseEther(v)),
+      ["0.125", "0.2", "0.375", "0.75", "2"].map((v) => parseEther(v)),
     );
   });
   it("availability follows currentMaxTier", () => {
@@ -251,7 +253,7 @@ describe("log scanning", () => {
 });
 
 describe("summon", () => {
-  const urn: UrnState = { price: parseEther("1"), waveCap: 333, reserved: 10n, maxPerTx: 5, paused: false, closed: false };
+  const urn: UrnState = { price: DEFAULT_PRICE_WEI, waveCap: 333, reserved: 10n, maxPerTx: 5, paused: false, closed: false };
   const ok = { connected: true, rightChain: true };
   it("blocks in priority order", () => {
     expect(summonBlock(urn, 2, ok)).toBeNull();
