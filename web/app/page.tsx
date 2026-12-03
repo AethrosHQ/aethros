@@ -198,6 +198,9 @@ export default function Home() {
             MIT license ↗
           </a>
           <span>Chain id {activeChain.id}</span>
+          <Link href="/roadmap" className="u-draw text-fg-muted hover:text-fg sm:ml-auto">
+            Roadmap →
+          </Link>
         </p>
       </section>
     </div>

@@ -13,6 +13,7 @@ const NAV: Array<{ href: string; label: string; external?: boolean }> = [
   { href: "/harvest", label: "Harvest" },
   { href: "/points", label: "Points" },
   { href: "/collection", label: "Collection" },
+  { href: "/roadmap", label: "Roadmap" },
   { href: DOCS_URL, label: "Docs", external: true },
 ];
 
@@ -35,12 +36,12 @@ function Tabs({ path, mobile }: { path: string | null; mobile?: boolean }) {
       {NAV.map((n) => {
         const active = !n.external && isActive(path, n.href);
         const cls = `group relative shrink-0 whitespace-nowrap text-[13.5px] transition-colors ${
-          mobile ? "px-3 py-3" : "flex h-14 items-center px-3"
+          mobile ? "px-3 py-3" : "flex h-14 items-center px-2.5 xl:px-3"
         } ${active ? "text-fg" : "text-fg-muted hover:text-fg"}`;
         const bar = (
           <span
             aria-hidden
-            className={`absolute inset-x-3 bottom-0 h-px origin-center transition-transform duration-500 ease-expo ${
+            className={`absolute inset-x-2.5 bottom-0 xl:inset-x-3 h-px origin-center transition-transform duration-500 ease-expo ${
               active ? "scale-x-100 bg-accent" : "scale-x-0 bg-fg-faint group-hover:scale-x-100"
             }`}
           />
@@ -66,7 +67,7 @@ export function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-canvas/85 backdrop-blur-md">
       <div className="mx-auto flex h-14 max-w-page items-center justify-between gap-4 px-4 sm:px-6">
-        <div className="flex min-w-0 items-center gap-8">
+        <div className="flex min-w-0 items-center gap-6 xl:gap-8">
           <Link href="/" className="flex shrink-0 items-center gap-2.5" aria-label="Aethros home">
             <LogoMark className="h-[22px] w-[22px]" />
             <span className="text-[17px] font-semibold tracking-[-0.03em] text-fg">aethros</span>
