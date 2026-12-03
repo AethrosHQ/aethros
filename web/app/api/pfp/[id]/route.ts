@@ -1,4 +1,4 @@
-import { composeArt, IMAGE_CACHE, NO_STORE } from "@/lib/art-server";
+import { composeArt, NO_STORE } from "@/lib/art-server";
 import manifest from "@/lib/manifest.json";
 import { parseId, readShade, type ShadeData } from "@/lib/shade";
 
@@ -30,7 +30,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     headers: {
       "Content-Type": "image/png",
       "Content-Disposition": `inline; filename="shade-${id.toString().padStart(4, "0")}.png"`,
-      "Cache-Control": IMAGE_CACHE,
+      // The art is fixed by the seed and tier, so a minted id always renders the same image.
+      "Cache-Control": "public, max-age=31536000, s-maxage=31536000, immutable",
     },
   });
 }
