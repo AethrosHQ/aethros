@@ -13,6 +13,8 @@ import {
 import { privateKeyToAccount } from "viem/accounts";
 import { ARBSYS_ADDRESS, arbSysAbi, poolAbi, urnAbi } from "./abi";
 import {
+  computeFeeSplit,
+  feeSplitDue,
   halveChunk,
   MAX_SCAN_CHUNKS_PER_TICK,
   nextScanRange,
@@ -20,6 +22,7 @@ import {
   isQuietHarvestError,
   isRangeLimitError,
   orderReveals,
+  parseFeeConfig,
   parseLogChunk,
   resolveStartBlock,
   revealDeadline,
@@ -108,6 +111,16 @@ async function main() {
   const account = privateKeyToAccount(pk);
   const pub = createPublicClient({ chain, transport, pollingInterval: POLLING_INTERVAL_MS });
   const wallet = createWalletClient({ account, chain, transport, pollingInterval: POLLING_INTERVAL_MS });
+
+  // Optional fee share: a dedicated fee wallet whose HYPE is split between the pool and the owner.
+  const feePk = process.env.FEE_WALLET_PK?.trim();
+  const feeAccount = feePk ? privateKeyToAccount(feePk as Hex) : null;
+  const feeCfg = parseFeeConfig(process.env, {
+    feeWalletAddress: feeAccount?.address ?? null,
+    keeperAddress: account.address,
+    poolAddress: dep.pool,
+  });
+  const feeWallet = feeAccount ? createWalletClient({ account: feeAccount, chain, transport, pollingInterval: POLLING_INTERVAL_MS }) : null;
 
   const arbBlock = () =>
     pub.readContract({ address: ARBSYS_ADDRESS, abi: arbSysAbi, functionName: "arbBlockNumber" });
@@ -297,6 +310,33 @@ async function main() {
     if (isLowBalance(bal)) log(`WARNING keeper balance low: ${formatEther(bal)} HYPE (top up above 0.05 HYPE)`);
   }
 
+  // ------------------------------------------------------------------ fee share
+
+  let lastFeeSplitAt = 0;
+
+  /** Forwards the fee wallet's HYPE: the pool share first, then the owner share only if that succeeded. */
+  async function maybeSplitFees() {
+    if (!feeCfg || !feeWallet) return;
+    if (!feeSplitDue(lastFeeSplitAt, Date.now(), feeCfg.intervalSec)) return;
+    lastFeeSplitAt = Date.now();
+    const balance = await pub.getBalance({ address: feeCfg.feeWallet });
+    const split = computeFeeSplit(balance, feeCfg.gasBufferWei, feeCfg.minSplitWei, feeCfg.poolBps);
+    if (!split) return;
+    const poolHash = await feeWallet.sendTransaction({ to: dep.pool, value: split.toPool });
+    const poolRc = await pub.waitForTransactionReceipt({ hash: poolHash, timeout: RECEIPT_TIMEOUT_MS });
+    if (poolRc.status !== "success") {
+      log(`fee split: pool transfer reverted tx=${poolHash}, owner share not sent, retrying next interval`);
+      return;
+    }
+    const ownerHash = await feeWallet.sendTransaction({ to: feeCfg.owner, value: split.toOwner });
+    const ownerRc = await pub.waitForTransactionReceipt({ hash: ownerHash, timeout: RECEIPT_TIMEOUT_MS });
+    if (ownerRc.status !== "success") {
+      log(`fee split: owner transfer reverted tx=${ownerHash} (pool share already sent tx=${poolHash})`);
+      return;
+    }
+    log(`fee split: pool ${formatEther(split.toPool)} HYPE tx=${poolHash}, owner ${formatEther(split.toOwner)} HYPE tx=${ownerHash}`);
+  }
+
   async function tick() {
     // Reveals come first: the log fast path is optional and must never delay them.
     try {
@@ -337,8 +377,16 @@ async function main() {
       log(`balance check failed: ${errMsg(e)}`);
     }
     await maybeHarvest();
+    try {
+      await maybeSplitFees();
+    } catch (e) {
+      log(`fee split failed (retrying next interval): ${errMsg(e)}`);
+    }
   }
 
+  if (feeCfg) {
+    log(`fee share on: wallet ${feeCfg.feeWallet} pool=${feeCfg.poolBps}bps owner=${feeCfg.owner} every ${feeCfg.intervalSec}s`);
+  }
   log(`log fast path from block ${startFrom} (${MAX_SCAN_CHUNKS_PER_TICK} chunks per tick, after reveals); id walk from commit 1`);
   for (;;) {
     try {

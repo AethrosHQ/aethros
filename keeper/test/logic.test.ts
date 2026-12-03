@@ -14,6 +14,9 @@ import {
   nextScanRange,
   MAX_SCAN_CHUNKS_PER_TICK,
   withGasBuffer,
+  computeFeeSplit,
+  parseFeeConfig,
+  feeSplitDue,
 } from "../src/logic";
 
 describe("shouldReveal", () => {
@@ -166,5 +169,86 @@ describe("withGasBuffer", () => {
   it("adds 25% headroom, rounded up", () => {
     expect(withGasBuffer(100_000n)).toBe(125_000n);
     expect(withGasBuffer(3n)).toBe(4n);
+  });
+});
+
+describe("computeFeeSplit", () => {
+  const buf = 20_000_000_000_000_000n; // 0.02
+  const min = 100_000_000_000_000_000n; // 0.1
+  it("skips at or below the buffer", () => {
+    expect(computeFeeSplit(0n, buf, min, 5000)).toBeNull();
+    expect(computeFeeSplit(buf - 1n, buf, min, 5000)).toBeNull();
+    expect(computeFeeSplit(buf, buf, min, 5000)).toBeNull();
+  });
+  it("skips just below buffer + min and splits exactly at it", () => {
+    expect(computeFeeSplit(buf + min - 1n, buf, min, 5000)).toBeNull();
+    expect(computeFeeSplit(buf + min, buf, min, 5000)).toEqual({ toPool: min / 2n, toOwner: min / 2n });
+  });
+  it("splits above buffer + min", () => {
+    const r = computeFeeSplit(1_020_000_000_000_000_000n, buf, min, 5000);
+    expect(r).toEqual({ toPool: 500_000_000_000_000_000n, toOwner: 500_000_000_000_000_000n });
+  });
+  it("handles 0, 5000 and 10000 bps", () => {
+    const bal = 1_020_000_000_000_000_000n;
+    expect(computeFeeSplit(bal, buf, min, 0)).toEqual({ toPool: 0n, toOwner: 1_000_000_000_000_000_000n });
+    expect(computeFeeSplit(bal, buf, min, 10000)).toEqual({ toPool: 1_000_000_000_000_000_000n, toOwner: 0n });
+  });
+  it("gives the owner the odd-wei remainder and never loses a wei", () => {
+    const bal = buf + 1_000_000_000_000_000_001n;
+    const r = computeFeeSplit(bal, buf, min, 5000)!;
+    expect(r.toPool).toBe(500_000_000_000_000_000n);
+    expect(r.toOwner).toBe(500_000_000_000_000_001n);
+    for (const bps of [1, 3333, 5000, 9999]) {
+      const x = computeFeeSplit(buf + 123_456_789_012_345_679n + min, buf, min, bps)!;
+      expect(x.toPool + x.toOwner).toBe(123_456_789_012_345_679n + min);
+    }
+  });
+});
+
+describe("parseFeeConfig", () => {
+  const A = "0x1111111111111111111111111111111111111111" as const;
+  const KEEPER = "0x2222222222222222222222222222222222222222" as const;
+  const POOL = "0x3333333333333333333333333333333333333333" as const;
+  const OWNER = "0x4444444444444444444444444444444444444444";
+  const ctx = { feeWalletAddress: A, keeperAddress: KEEPER, poolAddress: POOL };
+  const base = { FEE_WALLET_PK: "0xabc", FEE_OWNER_ADDRESS: OWNER };
+  it("is off without FEE_WALLET_PK", () => {
+    expect(parseFeeConfig({}, { ...ctx, feeWalletAddress: null })).toBeNull();
+  });
+  it("applies defaults", () => {
+    expect(parseFeeConfig(base, ctx)).toEqual({
+      feeWallet: A,
+      owner: OWNER,
+      poolBps: 5000,
+      minSplitWei: 100_000_000_000_000_000n,
+      gasBufferWei: 20_000_000_000_000_000n,
+      intervalSec: 86400,
+    });
+  });
+  it("requires a valid owner address that is not the pool", () => {
+    expect(() => parseFeeConfig({ FEE_WALLET_PK: "0xabc" }, ctx)).toThrow(/FEE_OWNER_ADDRESS is required/);
+    expect(() => parseFeeConfig({ ...base, FEE_OWNER_ADDRESS: "0x123" }, ctx)).toThrow(/valid address/);
+    expect(() => parseFeeConfig({ ...base, FEE_OWNER_ADDRESS: POOL.toUpperCase().replace("0X", "0x") }, ctx)).toThrow(/HarvestPool/);
+  });
+  it("rejects the keeper wallet as fee wallet", () => {
+    expect(() => parseFeeConfig(base, { ...ctx, feeWalletAddress: KEEPER })).toThrow(/different wallet/);
+  });
+  it("validates bps range", () => {
+    expect(parseFeeConfig({ ...base, FEE_POOL_BPS: "0" }, ctx)!.poolBps).toBe(0);
+    expect(parseFeeConfig({ ...base, FEE_POOL_BPS: "10000" }, ctx)!.poolBps).toBe(10000);
+    for (const bad of ["10001", "-1", "5.5", "abc"]) {
+      expect(() => parseFeeConfig({ ...base, FEE_POOL_BPS: bad }, ctx)).toThrow(/FEE_POOL_BPS/);
+    }
+  });
+  it("rejects non-integer amounts", () => {
+    expect(() => parseFeeConfig({ ...base, FEE_MIN_SPLIT_WEI: "0.1" }, ctx)).toThrow(/FEE_MIN_SPLIT_WEI/);
+  });
+});
+
+describe("feeSplitDue", () => {
+  it("is due at once, then only after the interval", () => {
+    expect(feeSplitDue(0, 1000, 86400)).toBe(true);
+    expect(feeSplitDue(1000, 1000 + 86_399_999, 86400)).toBe(false);
+    expect(feeSplitDue(1000, 1000 + 86_400_000, 86400)).toBe(true);
   });
 });

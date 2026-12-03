@@ -1,3 +1,5 @@
+import { isAddress, type Address } from "viem";
+
 /** Blocks a target hash stays readable on-chain after the target. */
 export const HASH_WINDOW = 256n;
 export const POKE_AFTER_MS = 10_000;
@@ -116,3 +118,85 @@ export function resolveStartBlock(envRaw: string | undefined, head: bigint): big
 
 /** Gas limit for a reveal sent with an explicit nonce: the estimate plus 25%, rounded up. */
 export const withGasBuffer = (estimate: bigint): bigint => (estimate * 125n + 99n) / 100n;
+
+// ------------------------------------------------------------------ fee share
+
+export const DEFAULT_FEE_POOL_BPS = 5_000;
+export const DEFAULT_FEE_MIN_SPLIT_WEI = 100_000_000_000_000_000n; // 0.1 HYPE
+export const DEFAULT_FEE_GAS_BUFFER_WEI = 20_000_000_000_000_000n; // 0.02 HYPE
+export const DEFAULT_FEE_SPLIT_INTERVAL_SEC = 86_400;
+
+/**
+ * Splits the fee wallet's balance. `distributable = balance - gasBuffer`; below `minSplit` (or
+ * when the buffer is not covered) there is nothing to do. The owner gets the remainder, so
+ * `toPool + toOwner` always equals the distributable amount.
+ */
+export function computeFeeSplit(
+  balance: bigint,
+  gasBuffer: bigint,
+  minSplit: bigint,
+  poolBps: number,
+): { toPool: bigint; toOwner: bigint } | null {
+  const distributable = balance > gasBuffer ? balance - gasBuffer : 0n;
+  if (distributable === 0n || distributable < minSplit) return null;
+  const toPool = (distributable * BigInt(poolBps)) / 10_000n;
+  return { toPool, toOwner: distributable - toPool };
+}
+
+export type FeeConfig = {
+  feeWallet: Address;
+  owner: Address;
+  poolBps: number;
+  minSplitWei: bigint;
+  gasBufferWei: bigint;
+  intervalSec: number;
+};
+
+type FeeEnv = Record<string, string | undefined>;
+
+function parseUint(env: FeeEnv, name: string, fallback: bigint): bigint {
+  const v = env[name]?.trim();
+  if (!v) return fallback;
+  if (!/^\d+$/.test(v)) throw new Error(`${name} must be a non-negative integer, got "${v}"`);
+  return BigInt(v);
+}
+
+/**
+ * Fee share configuration from the environment, validated. Returns null when the feature is off
+ * (`FEE_WALLET_PK` unset). `feeWalletAddress` is derived from the key by the caller. Throws on
+ * any invalid value so the keeper fails at startup rather than mid-run.
+ */
+export function parseFeeConfig(
+  env: FeeEnv,
+  ctx: { feeWalletAddress: Address | null; keeperAddress: Address; poolAddress: Address },
+): FeeConfig | null {
+  if (!env.FEE_WALLET_PK?.trim()) return null;
+  if (!ctx.feeWalletAddress) throw new Error("FEE_WALLET_PK is not a valid private key");
+  const owner = env.FEE_OWNER_ADDRESS?.trim();
+  if (!owner) throw new Error("FEE_OWNER_ADDRESS is required when FEE_WALLET_PK is set");
+  if (!isAddress(owner, { strict: false })) throw new Error(`FEE_OWNER_ADDRESS is not a valid address: "${owner}"`);
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  if (same(owner, ctx.poolAddress)) throw new Error("FEE_OWNER_ADDRESS must not be the HarvestPool");
+  if (same(ctx.feeWalletAddress, ctx.keeperAddress)) throw new Error("FEE_WALLET_PK must be a different wallet from KEEPER_PK");
+  const bpsRaw = env.FEE_POOL_BPS?.trim();
+  let poolBps = DEFAULT_FEE_POOL_BPS;
+  if (bpsRaw) {
+    if (!/^\d+$/.test(bpsRaw) || Number(bpsRaw) > 10_000) {
+      throw new Error(`FEE_POOL_BPS must be an integer from 0 to 10000, got "${bpsRaw}"`);
+    }
+    poolBps = Number(bpsRaw);
+  }
+  const intervalSec = Number(parseUint(env, "FEE_SPLIT_INTERVAL_SEC", BigInt(DEFAULT_FEE_SPLIT_INTERVAL_SEC)));
+  return {
+    feeWallet: ctx.feeWalletAddress,
+    owner: owner as Address,
+    poolBps,
+    minSplitWei: parseUint(env, "FEE_MIN_SPLIT_WEI", DEFAULT_FEE_MIN_SPLIT_WEI),
+    gasBufferWei: parseUint(env, "FEE_GAS_BUFFER_WEI", DEFAULT_FEE_GAS_BUFFER_WEI),
+    intervalSec,
+  };
+}
+
+/** A split is due once the interval has passed since the last attempt (the first one is due at once). */
+export const feeSplitDue = (lastAtMs: number, nowMs: number, intervalSec: number): boolean =>
+  lastAtMs === 0 || nowMs - lastAtMs >= intervalSec * 1000;
