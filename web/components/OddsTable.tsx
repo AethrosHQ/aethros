@@ -88,7 +88,7 @@ export function OddsTable({
                 {multLabel(t.multBps)}
                 {price !== undefined && (
                   <span className="ml-2 hidden text-fg-faint md:inline">
-                    <Hype wei={tierValue(price, t.id)} unit={false} decimals={2} />
+                    <Hype wei={tierValue(price, t.id)} unit={false} decimals={4} />
                   </span>
                 )}
               </td>

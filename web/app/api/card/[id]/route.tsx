@@ -66,7 +66,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
   const tier = tierInfo(shade.tier);
   const number = shade.id.toString().padStart(4, "0");
-  const [whole, frac] = formatHypeFixed(shade.value, 2, 2).split(".");
+  const [whole, frac] = formatHypeFixed(shade.value, 2, 4).split(".");
   // Metal frame in the tier colour; Mythic gets an iridescent foil instead.
   const metal =
     shade.tier >= 4
