@@ -11,7 +11,7 @@ import {
   type Hex,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { ARBSYS_ADDRESS, arbSysAbi, poolAbi, urnAbi } from "./abi";
+import { ARBSYS_ADDRESS, arbSysAbi, launchHookAbi, montraTokenAbi, poolAbi, urnAbi } from "./abi";
 import {
   computeFeeSplit,
   feeSplitDue,
@@ -19,13 +19,16 @@ import {
   MAX_SCAN_CHUNKS_PER_TICK,
   nextScanRange,
   isLowBalance,
+  isNotRecipientError,
   isQuietHarvestError,
   isRangeLimitError,
   orderReveals,
+  parseClaimConfig,
   parseFeeConfig,
   parseLogChunk,
   resolveStartBlock,
   revealDeadline,
+  shouldClaim,
   shouldHarvest,
   shouldPoke,
   shouldReveal,
@@ -121,6 +124,10 @@ async function main() {
     poolAddress: dep.pool,
   });
   const feeWallet = feeAccount ? createWalletClient({ account: feeAccount, chain, transport, pollingInterval: POLLING_INTERVAL_MS }) : null;
+
+  let claimCfg = parseClaimConfig(process.env, feeCfg !== null);
+  if (process.env.MONTRA_TOKEN?.trim() && !feeCfg) log("MONTRA_TOKEN ignored: FEE_WALLET_PK is not set");
+  let montra: { hook: Address; poolId: Hex } | null = null;
 
   const arbBlock = () =>
     pub.readContract({ address: ARBSYS_ADDRESS, abi: arbSysAbi, functionName: "arbBlockNumber" });
@@ -337,6 +344,69 @@ async function main() {
     log(`fee split: pool ${formatEther(split.toPool)} HYPE tx=${poolHash}, owner ${formatEther(split.toOwner)} HYPE tx=${ownerHash}`);
   }
 
+  // ------------------------------------------------------------- Montra claim
+
+  /** Validates MONTRA_TOKEN at startup. Any problem disables the claim step; it never stops the keeper. */
+  async function initClaim() {
+    if (!claimCfg || !feeAccount) return;
+    try {
+      const code = await pub.getCode({ address: claimCfg.token });
+      if (!code || code === "0x") throw new Error(`MONTRA_TOKEN ${claimCfg.token} has no code on this chain`);
+      const [hook, poolId] = await Promise.all([
+        pub.readContract({ address: claimCfg.token, abi: montraTokenAbi, functionName: "hook" }),
+        pub.readContract({ address: claimCfg.token, abi: montraTokenAbi, functionName: "poolId" }),
+      ]);
+      log(`montra token ${claimCfg.token} hook=${hook} poolId=${poolId}`);
+      try {
+        const sim = await pub.simulateContract({
+          account: feeAccount,
+          address: hook,
+          abi: launchHookAbi,
+          functionName: "claim",
+          args: [poolId, feeAccount.address],
+        });
+        log(`montra claim on: claimable now ${formatEther(sim.result)} HYPE, minimum ${formatEther(claimCfg.minClaimWei)} HYPE`);
+      } catch (e) {
+        if (isNotRecipientError(errText(e))) {
+          log(`WARNING fee wallet ${feeAccount.address} is not the recipient of the Montra pool ${poolId}; claim step disabled`);
+          claimCfg = null;
+          return;
+        }
+        throw e;
+      }
+      montra = { hook, poolId };
+    } catch (e) {
+      log(`WARNING montra claim disabled: ${errMsg(e)}`);
+      claimCfg = null;
+    }
+  }
+
+  /** Sweeps the Montra creator tab into the fee wallet as native HYPE, when it is worth the gas. */
+  async function maybeClaimMontra() {
+    if (!claimCfg || !montra || !feeWallet || !feeAccount || !feeCfg) return;
+    // Same cadence as the split, which runs right after and stamps lastFeeSplitAt.
+    if (!feeSplitDue(lastFeeSplitAt, Date.now(), feeCfg.intervalSec)) return;
+    const { hook, poolId } = montra;
+    const sim = await pub.simulateContract({
+      account: feeAccount,
+      address: hook,
+      abi: launchHookAbi,
+      functionName: "claim",
+      args: [poolId, feeAccount.address],
+    });
+    if (!shouldClaim(sim.result, claimCfg.minClaimWei)) {
+      log(`montra claim skipped: ${formatEther(sim.result)} HYPE is below the minimum`);
+      return;
+    }
+    const hash = await feeWallet.writeContract(sim.request);
+    const rc = await pub.waitForTransactionReceipt({ hash, timeout: RECEIPT_TIMEOUT_MS });
+    if (rc.status !== "success") {
+      log(`montra claim reverted tx=${hash}`);
+      return;
+    }
+    log(`montra claim: ${formatEther(sim.result)} HYPE tx=${hash}`);
+  }
+
   async function tick() {
     // Reveals come first: the log fast path is optional and must never delay them.
     try {
@@ -377,6 +447,12 @@ async function main() {
       log(`balance check failed: ${errMsg(e)}`);
     }
     await maybeHarvest();
+    // The claim has its own guard: a failure must not block splitting what the wallet already holds.
+    try {
+      await maybeClaimMontra();
+    } catch (e) {
+      log(`montra claim failed (continuing with the split): ${errMsg(e)}`);
+    }
     try {
       await maybeSplitFees();
     } catch (e) {
@@ -387,6 +463,7 @@ async function main() {
   if (feeCfg) {
     log(`fee share on: wallet ${feeCfg.feeWallet} pool=${feeCfg.poolBps}bps owner=${feeCfg.owner} every ${feeCfg.intervalSec}s`);
   }
+  await initClaim();
   log(`log fast path from block ${startFrom} (${MAX_SCAN_CHUNKS_PER_TICK} chunks per tick, after reveals); id walk from commit 1`);
   for (;;) {
     try {

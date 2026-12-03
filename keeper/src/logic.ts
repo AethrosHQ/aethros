@@ -200,3 +200,29 @@ export function parseFeeConfig(
 /** A split is due once the interval has passed since the last attempt (the first one is due at once). */
 export const feeSplitDue = (lastAtMs: number, nowMs: number, intervalSec: number): boolean =>
   lastAtMs === 0 || nowMs - lastAtMs >= intervalSec * 1000;
+
+// ------------------------------------------------------------ Montra claim
+
+export const DEFAULT_MONTRA_MIN_CLAIM_WEI = 50_000_000_000_000_000n; // 0.05 HYPE
+/** Custom error selector of LaunchHook when the caller is not the pool's recipient. */
+export const NOT_RECIPIENT_SELECTOR = "0x586d3357";
+
+export type ClaimConfig = { token: Address; minClaimWei: bigint };
+
+/**
+ * Montra claim configuration. Returns null when the step is off: `MONTRA_TOKEN` unset, or the fee
+ * share itself is off (`feeEnabled` false, i.e. no `FEE_WALLET_PK`). Throws on an invalid value.
+ */
+export function parseClaimConfig(env: FeeEnv, feeEnabled: boolean): ClaimConfig | null {
+  const token = env.MONTRA_TOKEN?.trim();
+  if (!token || !feeEnabled) return null;
+  if (!isAddress(token, { strict: false })) throw new Error(`MONTRA_TOKEN is not a valid address: "${token}"`);
+  return { token: token as Address, minClaimWei: parseUint(env, "MONTRA_MIN_CLAIM_WEI", DEFAULT_MONTRA_MIN_CLAIM_WEI) };
+}
+
+/** Send the claim only when the simulated payout reaches the minimum (and is not zero). */
+export const shouldClaim = (simulated: bigint, min: bigint): boolean => simulated > 0n && simulated >= min;
+
+/** Does this error text mean the caller is not the pool's recipient? */
+export const isNotRecipientError = (text: string): boolean =>
+  text.includes(NOT_RECIPIENT_SELECTOR) || /\bNotRecipient\b/i.test(text);

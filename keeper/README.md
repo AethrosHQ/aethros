@@ -72,6 +72,22 @@ transfer (the pool's `receive()` adds it to `undistributed`), then the remainder
 If the pool transfer fails the owner share is not sent and the split is retried next interval.
 Any error here is caught on its own and never delays reveals.
 
+**Montra claim (optional).** Montra holds the creator fees in its LaunchHook until the pool's
+recipient claims them. With `MONTRA_TOKEN` set (together with `FEE_WALLET_PK`), the keeper reads
+`hook()` and `poolId()` from the token at startup and logs them, then checks that a simulated
+`claim(poolId, feeWallet)` from the fee wallet does not revert with the not-recipient error. If it
+does, it logs a warning that the fee wallet is not the pool's recipient and turns the claim off.
+Each interval, right before the split, it simulates the claim; if the amount is at least
+`MONTRA_MIN_CLAIM_WEI` (default `50000000000000000`, 0.05 HYPE) it sends the claim from the fee
+wallet, waits for the receipt, and logs the amount and tx hash. The claim pays native HYPE to the
+fee wallet, and the split then forwards it. A failed claim is caught on its own: it never blocks
+the split, reveals or harvests.
+
+Recommended Railway variables: `MONTRA_TOKEN=0xc593daf34c42424a998245175e84aeb07f23e5a7`,
+`FEE_WALLET_PK` (set by the owner), `FEE_OWNER_ADDRESS=0xB91F4D877ce80B858A67e341E3bdAf2d0CF8c7c9`
+(the treasury). Everything the fee wallet holds beyond the gas buffer is split, so the owner should
+empty it before enabling.
+
 **Native HYPE only.** The keeper forwards native HYPE. If Montra pays fees in the token itself,
 swap them to HYPE in the fee wallet first; token balances are ignored.
 

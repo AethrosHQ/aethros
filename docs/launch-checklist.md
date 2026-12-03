@@ -41,6 +41,7 @@ only after the owner has confirmed the amount.
 
 - [ ] Create a dedicated fee wallet. It must differ from the keeper's gas wallet and from the owner's main wallet. Set it as the creator fee recipient on Montra.
 - [ ] Set `FEE_WALLET_PK` (the fee wallet key) and `FEE_OWNER_ADDRESS` (where the owner's half goes) on the keeper host. The defaults are 50/50, a daily split, a 0.1 HYPE minimum and a 0.02 HYPE gas buffer; see `keeper/README.md`.
+- [ ] Optional daily claim: set `MONTRA_TOKEN` (the AETHROS token) so the keeper claims the Montra creator fees into the fee wallet before each split. Empty the fee wallet first, because its HYPE beyond the gas buffer is split. Check the startup log shows the hook and poolId and no "not the recipient" warning.
 - [ ] Restart the keeper and check the `fee share on` line shows the right wallet, owner address and pool share.
 - [ ] After the first split, check the pool's `undistributed` rose and the owner address received its half.
 - [ ] If Montra pays fees in the token itself, swap them to HYPE in the fee wallet first. The keeper only forwards native HYPE.

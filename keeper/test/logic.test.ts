@@ -16,6 +16,10 @@ import {
   withGasBuffer,
   computeFeeSplit,
   parseFeeConfig,
+  parseClaimConfig,
+  shouldClaim,
+  isNotRecipientError,
+  DEFAULT_MONTRA_MIN_CLAIM_WEI,
   feeSplitDue,
 } from "../src/logic";
 
@@ -250,5 +254,38 @@ describe("feeSplitDue", () => {
     expect(feeSplitDue(0, 1000, 86400)).toBe(true);
     expect(feeSplitDue(1000, 1000 + 86_399_999, 86400)).toBe(false);
     expect(feeSplitDue(1000, 1000 + 86_400_000, 86400)).toBe(true);
+  });
+});
+
+describe("shouldClaim", () => {
+  it("claims at or above the minimum, never zero", () => {
+    expect(shouldClaim(49_999_999_999_999_999n, 50_000_000_000_000_000n)).toBe(false);
+    expect(shouldClaim(50_000_000_000_000_000n, 50_000_000_000_000_000n)).toBe(true);
+    expect(shouldClaim(0n, 0n)).toBe(false);
+  });
+});
+
+describe("isNotRecipientError", () => {
+  it("matches the selector and the name", () => {
+    expect(isNotRecipientError("reverted with 0x586d3357")).toBe(true);
+    expect(isNotRecipientError("NotRecipient()")).toBe(true);
+    expect(isNotRecipientError("out of gas")).toBe(false);
+  });
+});
+
+describe("parseClaimConfig", () => {
+  const token = "0xc593daf34c42424a998245175e84aeb07f23e5a7";
+  it("is off without the token or without the fee share", () => {
+    expect(parseClaimConfig({}, true)).toBeNull();
+    expect(parseClaimConfig({ MONTRA_TOKEN: token }, false)).toBeNull();
+  });
+  it("uses the default minimum", () => {
+    expect(parseClaimConfig({ MONTRA_TOKEN: token }, true)).toEqual({ token, minClaimWei: DEFAULT_MONTRA_MIN_CLAIM_WEI });
+    expect(DEFAULT_MONTRA_MIN_CLAIM_WEI).toBe(50_000_000_000_000_000n);
+  });
+  it("parses an override and rejects bad values", () => {
+    expect(parseClaimConfig({ MONTRA_TOKEN: token, MONTRA_MIN_CLAIM_WEI: "1" }, true)!.minClaimWei).toBe(1n);
+    expect(() => parseClaimConfig({ MONTRA_TOKEN: "0x123" }, true)).toThrow(/MONTRA_TOKEN/);
+    expect(() => parseClaimConfig({ MONTRA_TOKEN: token, MONTRA_MIN_CLAIM_WEI: "0.05" }, true)).toThrow(/MONTRA_MIN_CLAIM_WEI/);
   });
 });

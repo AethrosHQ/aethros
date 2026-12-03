@@ -30,3 +30,15 @@ export const poolAbi = parseAbi([
   "error NothingToHarvest()",
   "error EnforcedPause()",
 ]);
+
+/** Montra token and its LaunchHook (claim is callable only by the pool's fee recipient). */
+export const montraTokenAbi = parseAbi([
+  "function hook() view returns (address)",
+  "function poolId() view returns (bytes32)",
+]);
+
+export const launchHookAbi = parseAbi([
+  "function claim(bytes32 poolId, address to) returns (uint256 amount)",
+  "function pendingCreator(bytes32 poolId) view returns (uint256)",
+  "event CreatorFeesClaimed(bytes32 indexed poolId, address indexed recipient, uint256 amount)",
+]);
