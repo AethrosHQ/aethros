@@ -1,49 +1,17 @@
 import Link from "next/link";
 import { CopyButton } from "@/components/CopyButton";
-import { HeroTiles } from "@/components/HeroTiles";
+import { HeroStage } from "@/components/hero/HeroStage";
+import { KineticHeadline } from "@/components/hero/KineticHeadline";
 import { HomeOdds, HomeStats } from "@/components/HomeLive";
-import { ObolRings } from "@/components/ObolRings";
+import { HomeChoreo } from "@/components/motion/HomeChoreo";
+import { Magnetic } from "@/components/motion/Magnetic";
+import { Procession } from "@/components/Procession";
+import { ProtocolStory } from "@/components/ProtocolStory";
 import { SectionHead, StatusDot } from "@/components/ui";
 import { activeChain } from "@/lib/chain";
 import { tryDeployment } from "@/lib/contracts";
 import { GITHUB_URL, LICENSE_URL } from "@/lib/links";
 import { ERC6551_REGISTRY } from "@/lib/protocol";
-
-const FLOW = [
-  {
-    step: "Commit",
-    body: "Pay count × price to the Urn. The best tier the Reserve can cover is locked in escrow.",
-    meta: "85% reserve · 10% pool · 5% treasury",
-  },
-  {
-    step: "Reveal",
-    body: "Once the target block passes, anyone reveals. The seed comes from its ArbSys block hash.",
-    meta: "target = block + 2 · expires after 256",
-  },
-  {
-    step: "Shade wallet",
-    body: "Each Shade is an ERC-6551 account holding 0.5× to 8× the price. It cannot be spent.",
-    meta: "ERC-721 + ERC-6551 · locked",
-  },
-  {
-    step: "Harvest",
-    body: "Once a day the pool is shared across every living Shade by tier weight.",
-    meta: "every 24 h · 1% bounty · cap 0.1 HYPE",
-  },
-  {
-    step: "Ascend",
-    body: "Burn the Shade and receive 95% of everything in its wallet.",
-    meta: "95% out · 5% fee to pool",
-  },
-];
-
-function Arrow() {
-  return (
-    <svg viewBox="0 0 24 12" className="h-3 w-6 text-line-strong" aria-hidden fill="none" stroke="currentColor" strokeWidth="1">
-      <path d="M0 6h22M17 1l5 5-5 5" />
-    </svg>
-  );
-}
 
 export default function Home() {
   const d = tryDeployment();
@@ -58,38 +26,50 @@ export default function Home() {
 
   return (
     <div className="flex flex-col gap-24 sm:gap-36">
+      <HomeChoreo />
       {/* Hero */}
-      <section className="relative isolate grid items-center gap-14 lg:grid-cols-[1.2fr_1fr] lg:gap-14">
-        <ObolRings className="pointer-events-none absolute -right-[260px] top-1/2 z-0 hidden w-[900px] max-w-none -translate-y-1/2 lg:block" />
-        <div className="relative z-10 flex flex-col items-start gap-7">
-          <p className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 font-mono text-[11.5px] text-fg-muted">
-            <StatusDot tone={d ? "live" : "idle"} />
-            {d ? `Live on ${activeChain.name}` : `Genesis wave · opening soon on ${activeChain.name}`}
-          </p>
-          <h1 className="text-[42px] font-semibold leading-[1.02] tracking-tightest sm:text-[60px] lg:text-[64px]">
-            Summon a Shade.
-            <br />
-            It holds real <span className="em">HYPE</span>.
-          </h1>
-          <p className="max-w-[34rem] text-[16px] leading-relaxed text-fg-muted sm:text-[17px]">
-            Commit-reveal gacha on Elysium. Each Shade is an ERC-6551 account that holds HYPE and can only be emptied
-            by Ascend.
-          </p>
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-            <Link href="/summon" className="btn-primary btn-lg px-6">
-              Summon
-            </Link>
-            <a href="#protocol" className="text-[15px] text-fg-muted transition-colors hover:text-fg">
-              Read the protocol <span aria-hidden>→</span>
-            </a>
+      <section className="relative isolate -mt-10 mx-[calc(50%-50vw)] sm:-mt-14">
+        <HeroStage />
+        <div className="mx-auto flex min-h-[max(800px,calc(100svh-140px))] max-w-page flex-col justify-between gap-10 px-4 pb-12 pt-8 sm:px-6 lg:h-[clamp(680px,calc(100svh-92px),940px)] lg:min-h-0 lg:pb-14 lg:pt-10">
+          <div data-hero-copy className="intro flex flex-col items-start gap-4" style={{ ["--d" as string]: "500ms" }}>
+            <p className="inline-flex items-center gap-2 rounded-full border border-line bg-surface/70 px-3 py-1 font-mono text-[11.5px] text-fg-muted backdrop-blur-sm">
+              <StatusDot tone={d ? "live" : "idle"} />
+              {d ? `Live on ${activeChain.name}` : `Genesis wave · opening soon on ${activeChain.name}`}
+            </p>
+            <ul className="hidden flex-col gap-1.5 font-mono text-[11px] uppercase tracking-[0.08em] text-fg-faint lg:flex">
+              <li data-decode>ERC-6551 · a wallet in every Shade</li>
+              <li data-decode>ArbSys block hash · commit, then reveal</li>
+              <li data-decode>Elysium · chain {activeChain.id}</li>
+            </ul>
           </div>
-          <p className="font-mono text-xs text-fg-faint">Average return 0.85× · up to 8× on Mythic · 3,333 max supply</p>
-        </div>
-        <div className="relative z-10">
-          <HeroTiles />
-          <p className="mt-3 font-mono text-[11px] text-fg-faint">
-            Porcelain Shades · 8 trait layers · composed from the onchain seed
-          </p>
+          <div className="flex flex-col gap-8 lg:gap-10">
+            <div data-hero-copy>
+              <KineticHeadline
+                className="max-w-[12ch] font-display text-[clamp(56px,9vw,148px)] font-semibold leading-[0.9] tracking-display lg:max-w-none"
+                lines={[[{ text: "Summon a Shade." }], [{ text: "It holds real " }, { text: "HYPE", em: true }, { text: "." }]]}
+              />
+            </div>
+            <div data-hero-copy className="grid items-end gap-7 md:grid-cols-[minmax(0,30rem)_auto] md:justify-between">
+              <p className="intro text-[16px] leading-relaxed text-fg-muted sm:text-[17px]" style={{ ["--d" as string]: "750ms" }}>
+                Commit-reveal gacha on Elysium. Each Shade is an ERC-6551 account that holds HYPE and can only be emptied
+                by Ascend.
+              </p>
+              <div className="intro flex flex-col items-start gap-4 md:items-end" style={{ ["--d" as string]: "880ms" }}>
+                <div className="flex flex-wrap items-center gap-x-7 gap-y-3">
+                  <Magnetic>
+                    <Link href="/summon" className="btn-primary btn-lg beam px-7">
+                      Summon a Shade
+                      <span aria-hidden>→</span>
+                    </Link>
+                  </Magnetic>
+                  <a href="#protocol" className="u-draw text-[15px] text-fg-muted hover:text-fg">
+                    Read the protocol
+                  </a>
+                </div>
+                <p className="font-mono text-xs text-fg-faint">Average return 0.85× · up to 8× on Mythic · 3,333 max supply</p>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -98,58 +78,48 @@ export default function Home() {
         <HomeStats />
       </section>
 
+      {/* Procession */}
+      <section aria-labelledby="procession-title" className="mx-[calc(50%-50vw)]">
+        <div className="mx-auto max-w-page px-4 sm:px-6">
+          <SectionHead index="01" label="Shades" title={<span id="procession-title">The <span className="em">procession</span></span>}>
+            Porcelain Shades, composed from the onchain seed: eight trait layers, five tiers.{" "}
+            <span className="hidden sm:inline">Hover to tilt, click to inspect.</span>
+          </SectionHead>
+        </div>
+        <Procession />
+      </section>
+
       {/* Flow */}
       <section id="protocol" className="scroll-mt-28">
-        <SectionHead index="01" label="Protocol" title={<>How the <span className="em">protocol</span> works</>}>
-          Two transactions to summon, one keeper to reveal, and a wallet nobody can empty except by burning the Shade.
-        </SectionHead>
-        <ol className="grid gap-0 lg:grid-cols-[repeat(5,minmax(0,1fr))]">
-          {FLOW.map((f, i) => (
-            <li key={f.step} className="flex flex-col lg:flex-row lg:items-stretch">
-              <div className="flex min-w-0 flex-1 flex-col gap-2.5 lg:gap-3">
-                <div className="panel flex flex-1 flex-col gap-2 p-4 sm:p-5 lg:min-h-[164px]">
-                  <span className="flex items-baseline gap-3 lg:flex-col lg:gap-2.5">
-                    <span className="font-mono text-[11px] text-fg-faint">0{i + 1}</span>
-                    <h3 className="text-[16px] font-medium tracking-tight sm:text-[17px]">{f.step}</h3>
-                  </span>
-                  <p className="text-[13.5px] leading-relaxed text-fg-muted">{f.body}</p>
-                </div>
-                <p className="px-1 font-mono text-[11px] leading-relaxed text-fg-faint lg:h-[38px]">{f.meta}</p>
-              </div>
-              {i < FLOW.length - 1 && (
-                <>
-                  <div className="hidden w-8 shrink-0 items-start justify-center pt-[76px] lg:flex">
-                    <Arrow />
-                  </div>
-                  <div className="flex h-7 items-center pl-6 lg:hidden" aria-hidden>
-                    <span className="h-full w-px bg-line-strong" />
-                  </div>
-                </>
-              )}
-            </li>
-          ))}
-        </ol>
+        <ProtocolStory
+          head={
+            <SectionHead index="02" label="Protocol" title={<>How the <span className="em">protocol</span> works</>}>
+              Two transactions to summon, one keeper to reveal, and a wallet nobody can empty except by burning the
+              Shade.
+            </SectionHead>
+          }
+        />
       </section>
 
       {/* Odds */}
       <section>
-        <SectionHead index="02" label="Odds" title={<>Tiers, <span className="em">priced</span> in</>}>
+        <SectionHead index="03" label="Odds" title={<>Tiers, <span className="em">priced</span> in</>}>
           Average return 0.85× · up to 8× on Mythic. Odds are &ldquo;up to&rdquo;: a tier the free Reserve cannot cover
           is capped to the highest available one, and the cap is locked at commit. This is a game of chance, not an
           investment.
         </SectionHead>
-        <div className="panel px-4 py-2 sm:px-6">
+        <div className="rv panel px-4 py-2 sm:px-6">
           <HomeOdds />
         </div>
       </section>
 
       {/* Contracts */}
       <section>
-        <SectionHead index="03" label="Contracts" title={<>Open source, <span className="em">onchain</span></>}>
+        <SectionHead index="04" label="Contracts" title={<>Open source, <span className="em">onchain</span></>}>
           Every value on this site is read from {activeChain.name}. No admin key can move a Shade&rsquo;s HYPE; reveal,
           settle and Ascend can never be paused.
         </SectionHead>
-        <div className="panel overflow-x-auto px-4 py-2 sm:px-6">
+        <div className="rv panel overflow-x-auto px-4 py-2 sm:px-6">
           <table className="table-data">
             <caption className="sr-only">Deployed contracts on {activeChain.name}</caption>
             <thead>
@@ -162,7 +132,7 @@ export default function Home() {
                 </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="rv-stagger">
               {contracts.map((c) => (
                 <tr key={c.name}>
                   <th scope="row" className="font-mono !text-[12px] sm:!text-[13px]">{c.name}</th>
@@ -207,10 +177,10 @@ export default function Home() {
           </table>
         </div>
         <p className="mt-4 flex flex-wrap gap-x-6 gap-y-2 font-mono text-xs text-fg-faint">
-          <a className="hover:text-fg" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
+          <a className="u-draw hover:text-fg" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
             Open source ↗
           </a>
-          <a className="hover:text-fg" href={LICENSE_URL} target="_blank" rel="noopener noreferrer">
+          <a className="u-draw hover:text-fg" href={LICENSE_URL} target="_blank" rel="noopener noreferrer">
             MIT license ↗
           </a>
           <span>Chain id {activeChain.id}</span>
