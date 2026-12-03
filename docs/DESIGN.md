@@ -167,6 +167,22 @@ Ownership of the NFT, the Pool and the Urn moves in two steps (`transferOwnershi
 
 ERC-2981 royalty of **5%** goes to the Treasury.
 
+### 5.6 Obol Points (Season 1)
+Points give holders a reason to summon early and hold. At the AETHROS token launch on Montra, the airdrop allocation will be based on points; the allocation itself is announced separately, and the site never promises an amount. Points are web-only: no contract, no database, everything is recomputed from chain.
+
+- **Rate.** Each Shade earns its tier's harvest weight in points per day: Common 1, Rare 2, Epic 4, Legendary 10, Mythic 30.
+- **Per second.** Points accrue continuously: `weight × seconds held / 86,400`. The math is exact bigint on seconds (the raw unit is one weight-second); the UI shows two decimals, rounded toward zero.
+- **Who earns.** The address holding the Shade, from the timestamp of the `Transfer` into it (a mint is a `Transfer` from `0x0`) to the timestamp of the `Transfer` out, or now.
+  - On a transfer the seller keeps everything earned so far; the buyer starts from the transfer.
+  - Ascend burns the Shade: accrual stops, earned points stay.
+  - Moving a Shade between your own wallets creates nothing extra. Time held is time held, so there is nothing to game.
+- **Season 1** starts at the first mint and ends at `NEXT_PUBLIC_POINTS_SNAPSHOT` (ISO-8601).
+  - Unset: the site shows "Snapshot date announced on X" and points keep accruing.
+  - Set: accrual stops at that time. The site counts down to it, then shows "Season 1 closed". A Shade minted after the snapshot earns nothing.
+- **Data.** ShadeNFT `Transfer` logs from `deployBlock` to the head (chunked `scanLogs`), `tierOf` for each minted id (immutable, cached forever; it does not revert for burned ids because the tier is never cleared), and each event's L2 block timestamp from `eth_getBlockByNumber`. "Now" is the later of wall-clock time and the head block's timestamp.
+- **Engine.** `web/lib/points.ts` holds the rules and the pure `computePoints(events, tiers, now, snapshot)`. `web/lib/points-server.ts` keeps an in-memory ledger per network (cursor, events, timestamps, tiers) so each refresh only scans new blocks.
+- **API.** `GET /api/points` returns the season, snapshot, totals, holder count and the top 100 (points descending, ties by address ascending). `GET /api/points/[address]` returns points, rank, current rate and every Shade the address has held; 400 for an invalid address, 200 with zero for an unknown one. Both answer `{ launched: false }` before deploy and are cached `s-maxage=60, stale-while-revalidate=300`.
+
 ## 6. Contracts (Foundry, Solidity)
 
 | Contract | Role |
@@ -198,6 +214,7 @@ ERC-2981 royalty of **5%** goes to the Treasury.
 2. **My Shades.** A gallery of the user's Shades, with value (balance + pending), a Settle button, and an Ascend button.
 3. **Harvest.** A countdown to the next harvest, the pool balance, and the `harvest()` button with its bounty.
 4. **Collection.** All Shades, a leaderboard of the highest-value Shades, and statistics: total summons, Reserve contents, total HYPE locked.
+5. **Points.** Obol Points Season 1 (§5.6): the connected wallet's points, rank, live rate and per-Shade breakdown, the rate table, the rules and the top 100.
 
 **Keeper:** a Node + viem script for auto-reveal (§5.1) and for calling `harvest()` daily.
 

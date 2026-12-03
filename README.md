@@ -17,6 +17,8 @@ Summon tiers come from the hash of an Elysium L2 block chosen at commit time (tw
 - **The Genesis wave cap limits exposure.** Genesis is capped at 333 Shades (at most 5 per transaction), and each commit's best tier is capped by what the Reserve can cover.
 - **Reveal within 256 blocks.** After that the block hash is gone and every Shade in the summon becomes Common. A keeper reveals automatically, and anyone can reveal.
 
+Holding a Shade earns **Obol Points** (Season 1) by tier and time held; points are planned to shape the AETHROS token airdrop. The rules are in [docs/DESIGN.md](docs/DESIGN.md#56-obol-points-season-1).
+
 When the AETHROS token launches on Montra, 50% of its creator trading fees are forwarded to the Harvest Pool once a day by the keeper and shared with every living Shade by tier weight; the other 50% goes to the project.
 
 Owner powers are narrow: summon and harvest pauses lift themselves after at most 7 days, ownership moves in two steps and cannot be renounced, and closing the sale or paying the treasury never needs the owner. Details are in [docs/DESIGN.md](docs/DESIGN.md) (§5, §10a); the launch steps are in [docs/launch-checklist.md](docs/launch-checklist.md).

@@ -51,6 +51,8 @@ only after the owner has confirmed the amount.
 - [ ] `deployBlock` is present in `web/lib/deployments/elysium.json`, or `NEXT_PUBLIC_START_BLOCK` is set to the deploy block.
 - [ ] The hosted build uses `NEXT_PUBLIC_NETWORK=elysium` (a build with `anvil` fails on Vercel/CI by design) and `NEXT_PUBLIC_SITE_URL` is set.
 - [ ] `/api/stats` and `/api/owned/<address>` answer on the deployed site.
+- [ ] `/api/points` answers on the deployed site, and `/points` shows the first holders once the first summon is revealed.
+- [ ] When the token date is known, set `NEXT_PUBLIC_POINTS_SNAPSHOT` (ISO-8601, e.g. `2027-01-15T00:00:00Z`) on the hosted build and redeploy. Season 1 accrual stops at that time. Announce it on X first.
 
 ## Disclosure
 
