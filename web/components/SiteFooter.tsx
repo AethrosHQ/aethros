@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { DOCS_URL, GITHUB_URL, RANDOMNESS_URL, X_HANDLE, X_URL } from "@/lib/links";
 
-const linkCls = "text-fg-muted transition-colors hover:text-fg";
+const linkCls = "u-draw self-start text-fg-muted transition-colors hover:text-fg";
 
 export function SiteFooter() {
   return (
-    <footer className="mt-28 border-t border-line">
+    <footer className="relative mt-28">
+      <span aria-hidden className="hairline rv-line absolute inset-x-0 top-0" />
       <div className="mx-auto grid max-w-page gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr]">
         <div className="flex flex-col gap-4">
           {/* eslint-disable-next-line @next/next/no-img-element */}

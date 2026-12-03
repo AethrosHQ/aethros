@@ -20,12 +20,14 @@ const config: Config = {
         sans: ["var(--font-geist-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
         mono: ["var(--font-geist-mono)", "ui-monospace", "SFMono-Regular", "monospace"],
         serif: ["var(--font-serif)", "Georgia", "serif"],
+        display: ["var(--font-display)", "var(--font-geist-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
       },
       maxWidth: {
         page: "1200px",
       },
       letterSpacing: {
         tightest: "-0.035em",
+        display: "-0.04em",
       },
       keyframes: {
         "tile-in": {
@@ -35,6 +37,10 @@ const config: Config = {
         "fade-in": { "0%": { opacity: "0" }, "100%": { opacity: "1" } },
         "ring-spin": { to: { transform: "rotate(360deg)" } },
         blink: { "0%,100%": { opacity: "1" }, "50%": { opacity: "0.35" } },
+      },
+      transitionTimingFunction: {
+        expo: "cubic-bezier(.16,1,.3,1)",
+        quart: "cubic-bezier(.25,1,.5,1)",
       },
       animation: {
         "tile-in": "tile-in 420ms cubic-bezier(.2,.7,.2,1) both",

@@ -53,14 +53,27 @@ export function FigureHype({ value }: { value: string | null | undefined }) {
   );
 }
 
-/** Large figure for stats rows: big mono number over a small grey caption. */
-export function Figure({ label, children, hint }: { label: string; children: ReactNode; hint?: ReactNode }) {
+/**
+ * Large figure for stats rows: big mono number over a small grey caption. `progress` (0–1) adds a
+ * thin line under the number that draws in when it scrolls into view.
+ */
+export function Figure({ label, children, hint, progress }: { label: string; children: ReactNode; hint?: ReactNode; progress?: number }) {
   return (
     <div className="flex min-w-0 flex-col gap-3 p-5 sm:p-6">
-      <dt className="label">{label}</dt>
-      <dd className="truncate font-mono text-[26px] font-light leading-none tracking-tight text-fg tabular-nums sm:text-[34px]">
+      <dt className="label" data-decode>
+        {label}
+      </dt>
+      <dd className="truncate font-mono text-[26px] font-light leading-none tracking-tight text-fg tabular-nums sm:text-[38px]">
         {children}
       </dd>
+      {progress !== undefined && (
+        <dd aria-hidden className="relative h-px w-full overflow-hidden bg-line">
+          <span
+            className="hairline rv-line absolute inset-y-0 left-0 !bg-gradient-to-r from-accent/20 via-accent/70 to-white"
+            style={{ width: `${Math.max(0, Math.min(1, progress)) * 100}%`, ["--d" as string]: "200ms" }}
+          />
+        </dd>
+      )}
       {hint && <dd className="text-xs text-fg-faint">{hint}</dd>}
     </div>
   );
@@ -99,27 +112,47 @@ export function Notice({ tone = "info", children }: { tone?: "info" | "error" | 
 /** Page header: mono breadcrumb, sans headline (one serif italic word), one line of grey copy. */
 export function PageTitle({ kicker, title, children, aside }: { kicker: string; title: ReactNode; children?: ReactNode; aside?: ReactNode }) {
   return (
-    <header className="mb-10 flex flex-col gap-6 border-b border-line pb-8 sm:mb-12 md:flex-row md:items-end md:justify-between">
+    <header className="relative mb-10 flex flex-col gap-6 pb-8 sm:mb-12 md:flex-row md:items-end md:justify-between">
       <div className="max-w-2xl">
-        <p className="label">{kicker}</p>
-        <h1 className="mt-3 text-[34px] leading-[1.05] tracking-tightest sm:text-[46px]">{title}</h1>
-        {children && <div className="mt-4 text-[15px] leading-relaxed text-fg-muted">{children}</div>}
+        <p className="label" data-decode>
+          {kicker}
+        </p>
+        <h1 className="mt-3 text-[36px] leading-[1.02] tracking-display sm:text-[52px]">
+          <span className="mask-line">
+            <span>{title}</span>
+          </span>
+        </h1>
+        {children && (
+          <div className="intro mt-4 text-[15px] leading-relaxed text-fg-muted" style={{ ["--d" as string]: "160ms" }}>
+            {children}
+          </div>
+        )}
       </div>
-      {aside}
+      {aside && (
+        <div className="intro" style={{ ["--d" as string]: "240ms" }}>
+          {aside}
+        </div>
+      )}
+      <span aria-hidden className="hairline rv-line absolute inset-x-0 bottom-0" />
     </header>
   );
 }
 
-/** Section heading for long pages. */
+/** Section heading for long pages: decoding eyebrow, split-reveal title (landing page), hairline. */
 export function SectionHead({ index, label, title, children }: { index: string; label: string; title: ReactNode; children?: ReactNode }) {
   return (
-    <div className="mb-8 grid gap-4 md:grid-cols-[200px_1fr] md:gap-10">
-      <p className="label pt-2">
-        <span className="text-fg-muted">{index}</span> <span aria-hidden>/</span> {label}
-      </p>
-      <div className="max-w-2xl">
-        <h2 className="text-[28px] leading-[1.1] tracking-tightest sm:text-[36px]">{title}</h2>
-        {children && <div className="mt-3 text-[15px] leading-relaxed text-fg-muted">{children}</div>}
+    <div className="mb-10 sm:mb-12">
+      <span aria-hidden className="hairline rv-line mb-6 sm:mb-8" />
+      <div className="grid gap-4 md:grid-cols-[200px_1fr] md:gap-10">
+        <p className="label pt-3" data-decode>
+          <span className="text-fg-muted">{index}</span> / {label}
+        </p>
+        <div className="max-w-3xl">
+          <h2 data-split className="text-[34px] leading-[1.02] tracking-display sm:text-[52px]">
+            {title}
+          </h2>
+          {children && <div className="rv mt-4 max-w-2xl text-[15px] leading-relaxed text-fg-muted">{children}</div>}
+        </div>
       </div>
     </div>
   );

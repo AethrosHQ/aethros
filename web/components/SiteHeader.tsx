@@ -33,10 +33,17 @@ function Tabs({ path, mobile }: { path: string | null; mobile?: boolean }) {
     <>
       {NAV.map((n) => {
         const active = !n.external && isActive(path, n.href);
-        const cls = `relative shrink-0 whitespace-nowrap text-[13.5px] transition-colors ${
+        const cls = `group relative shrink-0 whitespace-nowrap text-[13.5px] transition-colors ${
           mobile ? "px-3 py-3" : "flex h-14 items-center px-3"
         } ${active ? "text-fg" : "text-fg-muted hover:text-fg"}`;
-        const bar = active && <span aria-hidden className="absolute inset-x-3 bottom-0 h-px bg-accent" />;
+        const bar = (
+          <span
+            aria-hidden
+            className={`absolute inset-x-3 bottom-0 h-px origin-center transition-transform duration-500 ease-expo ${
+              active ? "scale-x-100 bg-accent" : "scale-x-0 bg-fg-faint group-hover:scale-x-100"
+            }`}
+          />
+        );
         return n.external ? (
           <a key={n.href} href={n.href} target="_blank" rel="noopener noreferrer" className={cls}>
             {n.label}

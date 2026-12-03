@@ -13,6 +13,8 @@
   --fg-muted: #8b96a5;
   --fg-faint: #5b6573;
   --accent: #7fe7f2;
+  --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-quart: cubic-bezier(0.25, 1, 0.5, 1);
 }
 
 @layer base {
@@ -24,15 +26,20 @@
   body {
     overflow-x: clip;
   }
+  /* The canvas colour lives on html so the fixed dot grid (z -1) can show through body. */
   body {
-    @apply min-h-screen bg-canvas font-sans text-[15px] text-fg antialiased;
+    @apply min-h-screen font-sans text-[15px] text-fg antialiased;
     font-feature-settings: "ss01", "cv11";
   }
   h1,
   h2,
   h3 {
-    @apply font-sans font-semibold text-fg;
-    letter-spacing: -0.025em;
+    @apply font-display font-semibold text-fg;
+    letter-spacing: -0.03em;
+  }
+  h1,
+  h2 {
+    letter-spacing: -0.04em;
   }
   ::selection {
     background: rgba(127, 231, 242, 0.25);
@@ -102,7 +109,7 @@
     @apply inline-flex items-center gap-1.5 font-mono text-xs text-fg-muted transition-colors hover:text-accent disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-fg-muted;
   }
   .link {
-    @apply text-accent underline-offset-4 hover:underline;
+    @apply text-accent;
   }
 
   /* Data tables: mono, right-aligned numbers, hairline rows. */

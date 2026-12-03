@@ -1,0 +1,778 @@
+/*
+ * Motion and atmosphere layer. Everything that hides content before it animates is gated on
+ * html.motion, which a tiny inline script sets only when the visitor has not asked for reduced
+ * motion. Without it (or without JS) every element renders in its final state.
+ */
+
+/* ---------- Lenis ---------- */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
+
+/* ---------- Atmosphere: dot grid, cursor spotlight, grain, vignette ---------- */
+.dotgrid,
+.spotlight {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(139, 150, 165, 0.09) 1px, transparent 1.3px);
+  background-size: 28px 28px;
+  background-position: center top;
+}
+.dotgrid {
+  -webkit-mask-image: linear-gradient(to bottom, #000, rgba(0, 0, 0, 0.35));
+  mask-image: linear-gradient(to bottom, #000, rgba(0, 0, 0, 0.35));
+}
+.spotlight {
+  background-image: radial-gradient(rgba(127, 231, 242, 0.42) 1px, transparent 1.3px),
+    radial-gradient(520px circle at var(--mx, -999px) var(--my, -999px), rgba(127, 231, 242, 0.06), transparent 65%);
+  background-size: 28px 28px, 100% 100%;
+  -webkit-mask-image: radial-gradient(260px circle at var(--mx, -999px) var(--my, -999px), #000 0%, transparent 100%);
+  mask-image: radial-gradient(260px circle at var(--mx, -999px) var(--my, -999px), #000 0%, transparent 100%);
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+.spotlight.is-on {
+  opacity: 1;
+}
+@media (hover: none), (pointer: coarse) {
+  .spotlight {
+    display: none;
+  }
+}
+
+.grain {
+  position: fixed;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  z-index: 70;
+  pointer-events: none;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1.4 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+@media (hover: hover) and (pointer: fine) {
+  html.motion .grain {
+    animation: grain 0.9s steps(5) infinite;
+  }
+}
+@keyframes grain {
+  0% { transform: translate3d(0, 0, 0); }
+  20% { transform: translate3d(-3%, 2%, 0); }
+  40% { transform: translate3d(2%, -4%, 0); }
+  60% { transform: translate3d(-4%, -1%, 0); }
+  80% { transform: translate3d(3%, 3%, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+.vignette {
+  position: fixed;
+  inset: 0;
+  z-index: 69;
+  pointer-events: none;
+  background: radial-gradient(120% 90% at 50% 40%, transparent 55%, rgba(3, 4, 7, 0.55) 100%);
+}
+
+/* ---------- Scroll reveals (IntersectionObserver adds .is-in) ---------- */
+html.motion .rv {
+  opacity: 0;
+  transform: translate3d(0, 28px, 0);
+  transition:
+    opacity 0.9s var(--ease-expo),
+    transform 1.2s var(--ease-expo);
+  transition-delay: var(--d, 0ms);
+}
+html.motion .rv.is-in {
+  opacity: 1;
+  transform: none;
+}
+html.motion .rv-stagger > * {
+  opacity: 0;
+  transform: translate3d(0, 22px, 0);
+  transition:
+    opacity 0.8s var(--ease-expo),
+    transform 1.1s var(--ease-expo);
+}
+html.motion .rv-stagger.is-in > * {
+  opacity: 1;
+  transform: none;
+}
+html.motion .rv-stagger.is-in > *:nth-child(2) { transition-delay: 70ms; }
+html.motion .rv-stagger.is-in > *:nth-child(3) { transition-delay: 140ms; }
+html.motion .rv-stagger.is-in > *:nth-child(4) { transition-delay: 210ms; }
+html.motion .rv-stagger.is-in > *:nth-child(5) { transition-delay: 280ms; }
+html.motion .rv-stagger.is-in > *:nth-child(6) { transition-delay: 350ms; }
+html.motion .rv-stagger.is-in > *:nth-child(n + 7) { transition-delay: 420ms; }
+
+/* Hairline that draws in from the left. */
+.hairline {
+  display: block;
+  height: 1px;
+  width: 100%;
+  background: var(--line);
+  transform-origin: left center;
+}
+html.motion .hairline.rv-line {
+  transform: scaleX(0);
+  transition: transform 1.6s var(--ease-expo) var(--d, 0ms);
+}
+html.motion .hairline.rv-line.is-in {
+  transform: scaleX(1);
+}
+
+/* Load-time entrance for content above the fold (no observer, no JS needed to start). */
+html.motion .intro {
+  animation: intro-rise 1.1s var(--ease-expo) both;
+  animation-delay: var(--d, 0ms);
+}
+@keyframes intro-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* A whole heading line rising out of a mask. */
+.mask-line {
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.12em;
+  margin-bottom: -0.12em;
+}
+.mask-line > span {
+  display: block;
+}
+html.motion .mask-line > span {
+  animation: mask-rise 1.1s var(--ease-expo) both;
+  animation-delay: var(--d, 60ms);
+}
+@keyframes mask-rise {
+  from {
+    transform: translate3d(0, 108%, 0);
+  }
+  to {
+    transform: none;
+  }
+}
+
+
+/* ---------- Kinetic headline (server-split, CSS-driven) ---------- */
+.kt-word {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: top;
+  padding: 0.06em 0.06em 0.16em;
+  margin: -0.06em -0.06em -0.16em;
+}
+.kt-char,
+.kt-unit {
+  display: inline-block;
+  will-change: transform;
+}
+html.motion .kt-char,
+html.motion .kt-unit {
+  animation: kt-rise 1s var(--ease-expo) both;
+  animation-delay: calc(var(--i, 0) * 16ms + var(--l, 0) * 160ms + 60ms);
+}
+@keyframes kt-rise {
+  0% {
+    transform: translate3d(0, 112%, 0) rotate(5deg);
+    filter: blur(12px);
+    opacity: 0;
+  }
+  45% {
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+    filter: blur(0);
+    opacity: 1;
+  }
+}
+
+/* The serif word: a slow light sweep through the glyphs, once every 6 s. */
+.em-sweep {
+  padding-right: 0.08em;
+  margin-right: -0.08em;
+  background-image: linear-gradient(
+    100deg,
+    var(--fg) 0%,
+    var(--fg) 42%,
+    #ffffff 47%,
+    #a9f3fa 50%,
+    #ffffff 53%,
+    var(--fg) 58%,
+    var(--fg) 100%
+  );
+  background-size: 320% 100%;
+  background-position: 100% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+html.motion .em-sweep {
+  animation: em-sweep 6s cubic-bezier(0.45, 0, 0.2, 1) 2.2s infinite;
+}
+@keyframes em-sweep {
+  0% {
+    background-position: 100% 0;
+  }
+  32%,
+  100% {
+    background-position: 0% 0;
+  }
+}
+
+/* ---------- Micro-interactions ---------- */
+
+/* A moving light that runs along the border of the primary CTA. */
+@property --beam {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+.beam {
+  position: relative;
+  isolation: isolate;
+}
+.beam::before,
+.beam::after {
+  content: "";
+  position: absolute;
+  inset: -1.5px;
+  z-index: -1;
+  border-radius: 8px;
+  padding: 1.5px;
+  background: conic-gradient(
+    from var(--beam),
+    transparent 0deg,
+    transparent 230deg,
+    rgba(127, 231, 242, 0.2) 280deg,
+    #7fe7f2 330deg,
+    #ffffff 350deg,
+    transparent 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+.beam::after {
+  inset: -4px;
+  padding: 4px;
+  border-radius: 10px;
+  filter: blur(6px);
+  opacity: 0.55;
+}
+html.motion .beam::before,
+html.motion .beam::after {
+  animation: beam 3.6s linear infinite;
+}
+@keyframes beam {
+  to {
+    --beam: 360deg;
+  }
+}
+
+/* Underline that draws in from the left on hover. */
+.u-draw,
+.link {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-size: 0% 1px;
+  background-position: 100% 100%;
+  background-repeat: no-repeat;
+  padding-bottom: 2px;
+  transition:
+    background-size 0.55s var(--ease-expo),
+    color 0.2s ease;
+}
+.u-draw:hover,
+.u-draw:focus-visible,
+.link:hover,
+.link:focus-visible {
+  background-size: 100% 1px;
+  background-position: 0% 100%;
+}
+
+/* Copy icon morphing into a check. */
+.copy-check path {
+  stroke-dasharray: 14;
+  stroke-dashoffset: 14;
+  animation: draw-check 0.45s var(--ease-expo) 0.05s forwards;
+}
+@keyframes draw-check {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.pop-in {
+  animation: pop-in 0.35s var(--ease-expo) both;
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- Route transitions ---------- */
+html.motion .page-in {
+  animation: page-in 0.55s var(--ease-expo) backwards;
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+}
+.route-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 80;
+  height: 1.5px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--accent) 60%, #ffffff);
+  transform-origin: left center;
+  transform: scaleX(0);
+  opacity: 0;
+}
+
+/* ---------- Ticker ---------- */
+.marquee-mask {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 64px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 64px), transparent);
+}
+.odo {
+  display: inline-flex;
+  align-items: baseline;
+}
+.odo-col {
+  display: inline-block;
+  height: 1.2em;
+  line-height: 1.2em;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+.odo-strip {
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.9s var(--ease-expo);
+}
+.odo-strip > span {
+  height: 1.2em;
+}
+.dot-pulse {
+  position: relative;
+}
+.dot-pulse::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 9999px;
+  background: inherit;
+  animation: dot-pulse 1.3s var(--ease-expo) 1 both;
+}
+@keyframes dot-pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  to {
+    transform: scale(4.2);
+    opacity: 0;
+  }
+}
+
+/* ---------- Shade tiles: tilt, sheen, foil, gold hairline ---------- */
+.tile3d {
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(var(--ts, 1));
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: soft-light;
+  opacity: var(--so, 0);
+  background: linear-gradient(
+    var(--sa, 115deg),
+    transparent 20%,
+    rgba(255, 255, 255, 0.55) var(--sp, 45%),
+    rgba(127, 231, 242, 0.35) calc(var(--sp, 45%) + 6%),
+    transparent calc(var(--sp, 45%) + 22%)
+  );
+  transition: opacity 0.4s ease;
+}
+.glare {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: var(--so, 0);
+  background: radial-gradient(420px circle at var(--gx, 50%) var(--gy, 50%), rgba(255, 255, 255, 0.16), transparent 45%);
+  transition: opacity 0.4s ease;
+}
+.foil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: color-dodge;
+  opacity: 0.22;
+  background: linear-gradient(
+    125deg,
+    #ff9ad5 0%,
+    #9be7ff 18%,
+    #b7ffcf 34%,
+    #fff4a8 50%,
+    #c8a6ff 66%,
+    #8ef1ff 82%,
+    #ff9ad5 100%
+  );
+  background-size: 300% 300%;
+}
+html.motion .foil {
+  animation: foil 7s linear infinite;
+}
+@keyframes foil {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 300% 50%;
+  }
+}
+@property --ring {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+.gold-ring::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: 2;
+  border-radius: inherit;
+  padding: 1px;
+  background: conic-gradient(from var(--ring), #9c6a14, #ffe08a 12%, #e3a92f 22%, #5a3d0c 40%, #9c6a14 60%, #ffe08a 74%, #9c6a14 100%);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+html.motion .gold-ring::before {
+  animation: ring-turn 5s linear infinite;
+}
+@keyframes ring-turn {
+  to {
+    --ring: 360deg;
+  }
+}
+
+/* ---------- First-visit loader ---------- */
+.loader {
+  display: none;
+}
+html[data-loading] .loader {
+  display: flex;
+}
+.loader-mark path,
+.loader-mark ellipse {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: loader-draw 0.9s var(--ease-expo) forwards;
+}
+.loader-mark .d2 {
+  animation-delay: 0.12s;
+}
+.loader-mark .d3 {
+  animation-delay: 0.24s;
+}
+@keyframes loader-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.loader.is-out {
+  display: flex;
+  pointer-events: none;
+  animation: loader-out 0.7s var(--ease-expo) forwards;
+}
+.loader-bar {
+  transform: scaleX(0);
+  animation: loader-bar 1.1s cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+@keyframes loader-bar {
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes loader-out {
+  to {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0);
+  }
+}
+
+/* ---------- Summon reveal ---------- */
+.flip {
+  perspective: 1400px;
+}
+.flip-inner {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 1.1s var(--ease-expo);
+}
+.flip.is-flipped .flip-inner {
+  transform: rotateY(180deg);
+}
+.flip-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.flip-front {
+  transform: rotateY(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grain,
+  .foil,
+  .gold-ring::before,
+  .beam::before,
+  .beam::after {
+    animation: none !important;
+  }
+}
+
+/* Landing-page section titles wait for SplitText (components/motion/HomeChoreo.tsx). */
+html.motion [data-split] {
+  visibility: hidden;
+}
+.split-line {
+  padding-bottom: 0.14em;
+  margin-bottom: -0.14em;
+}
+
+/* Hero stage: the static coin render is placed with container units, mirroring the 3D layout. */
+.hero-stage {
+  container-type: size;
+}
+.hero-still {
+  position: absolute;
+  width: 65.28cqh;
+  height: 65.28cqh;
+  left: calc(50% + 46.63cqh - 32.64cqh);
+  top: calc(27.46cqh - 32.64cqh);
+  max-width: none;
+}
+.hero-glow {
+  background:
+    radial-gradient(34cqh circle at calc(50% + 46.63cqh) 27.5cqh, rgba(127, 231, 242, 0.09), transparent 70%),
+    radial-gradient(90% 70% at 72% 0%, rgba(38, 48, 64, 0.55), transparent 70%);
+}
+@media (max-width: 1023px) {
+  .hero-still {
+    width: 42.75cqh;
+    height: 42.75cqh;
+    left: calc(50% - 21.37cqh);
+    top: calc(22.8cqh - 21.37cqh);
+  }
+  .hero-glow {
+    background:
+      radial-gradient(24cqh circle at 50% 23cqh, rgba(127, 231, 242, 0.1), transparent 70%),
+      radial-gradient(90% 60% at 50% 0%, rgba(38, 48, 64, 0.55), transparent 70%);
+  }
+}
+
+/* ---------- Summon reveal cinematic (components/RevealCinematic.tsx) ---------- */
+.cine-dim {
+  animation: cine-fade 0.6s ease-out both;
+}
+.cine.is-leaving {
+  animation: cine-out 0.6s var(--ease-expo) forwards;
+  pointer-events: none;
+}
+@keyframes cine-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes cine-out {
+  to {
+    opacity: 0;
+    filter: blur(6px);
+  }
+}
+.cine-beam {
+  background: linear-gradient(to bottom, rgba(127, 231, 242, 0), rgba(191, 246, 255, 0.95) 70%, rgba(255, 255, 255, 0));
+  box-shadow:
+    0 0 18px 2px rgba(127, 231, 242, 0.45),
+    0 0 80px 18px rgba(127, 231, 242, 0.12);
+  transform-origin: top center;
+  animation: beam-drop 1.2s var(--ease-expo) 0.35s both;
+}
+@keyframes beam-drop {
+  0% {
+    transform: translateX(-50%) scaleY(0);
+    opacity: 1;
+  }
+  55% {
+    transform: translateX(-50%) scaleY(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(-50%) scaleY(1) scaleX(60);
+    opacity: 0;
+  }
+}
+.cine-floor {
+  background: radial-gradient(50% 30% at 50% 0%, rgba(127, 231, 242, 0.12), transparent 70%);
+  animation: cine-fade 1.2s ease-out 0.9s both;
+}
+.cine-label {
+  animation: intro-rise 0.9s var(--ease-expo) 0.7s both;
+}
+.cine-card {
+  position: relative;
+  width: clamp(124px, calc((100vw - 64px - (var(--n) - 1) * 16px) / var(--n)), 248px);
+  animation: cine-card-in 0.9s var(--ease-expo) both;
+  animation-delay: calc(0.85s + var(--i) * 80ms);
+}
+@keyframes cine-card-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 40px, 0) scale(0.94);
+  }
+}
+.cine-back-rings {
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-radial-gradient(circle at 50% 46%, transparent 0 13px, rgba(38, 48, 64, 0.6) 13px 14px),
+    radial-gradient(circle at 50% 46%, rgba(127, 231, 242, 0.08), transparent 60%);
+  -webkit-mask-image: radial-gradient(circle at 50% 46%, #000 20%, transparent 70%);
+  mask-image: radial-gradient(circle at 50% 46%, #000 20%, transparent 70%);
+}
+.cine-burst {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: 180%;
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: radial-gradient(circle, color-mix(in srgb, var(--c) 55%, transparent) 0%, transparent 62%);
+  transform: translate(-50%, -50%) scale(0.3);
+  opacity: 0;
+}
+.cine-card.is-flipped .cine-burst {
+  animation: burst 1.6s var(--ease-expo) both;
+}
+.cine-card.is-mythic.is-flipped .cine-burst {
+  animation: burst-mythic 3.2s var(--ease-expo) both;
+}
+@keyframes burst {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.3);
+  }
+  18% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.25);
+  }
+}
+@keyframes burst-mythic {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.3);
+  }
+  12% {
+    opacity: 1;
+  }
+  45% {
+    opacity: 0.55;
+    transform: translate(-50%, -50%) scale(1.1);
+  }
+  100% {
+    opacity: 0.18;
+    transform: translate(-50%, -50%) scale(1.5);
+  }
+}
+.cine-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: soft-light;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.85) 46%, rgba(127, 231, 242, 0.6) 52%, transparent 66%);
+  transform: translateX(-110%);
+}
+.cine-card.is-flipped .cine-sheen {
+  animation: sheen-sweep 1.3s var(--ease-quart) 0.45s both;
+}
+@keyframes sheen-sweep {
+  to {
+    transform: translateX(110%);
+  }
+}
+.cine-foil {
+  opacity: 0;
+}
+.cine-card.is-flipped .cine-foil {
+  animation:
+    foil 3s linear infinite,
+    foil-in 2.6s ease-out 0.3s both;
+}
+@keyframes foil-in {
+  0% {
+    opacity: 0;
+  }
+  35% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0.2;
+  }
+}
+.cine.is-mythic .cine-dim {
+  background:
+    radial-gradient(60% 50% at 50% 45%, rgba(191, 246, 255, 0.06), transparent 70%),
+    rgba(3, 4, 6, 0.95);
+}
+
+/* While the first-visit loader is up, entrance animations wait (kept last so it wins). */
+html.motion[data-loading] .intro,
+html.motion[data-loading] .mask-line > span,
+html.motion[data-loading] .kt-char,
+html.motion[data-loading] .kt-unit,
+html.motion[data-loading] .page-in,
+html.motion[data-loading] .em-sweep {
+  animation-play-state: paused;
+}
