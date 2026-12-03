@@ -1,4 +1,5 @@
-# Keeper image. Build from the repository root so deployments/ is in the context:
+# Keeper image. Build from the repository root so deployments/ is in the context
+# (on Railway: RAILWAY_DOCKERFILE_PATH=keeper/Dockerfile, root directory empty):
 #   docker build -f keeper/Dockerfile .
 FROM node:22-alpine
 
