@@ -1,7 +1,7 @@
 # AETHROS — Design Doc
 
 **Date:** 2026-12-03 · **Status:** approved by the owner on 2026-12-03. Straight to mainnet, no testnet; the launch is guarded (see §12).
-**Brand:** AETHROS · domain `aethros.xyz` · X `@aethros`
+**Brand:** AETHROS · domain `aethros.xyz` · X `@aethroshl`
 **Network:** Elysium (Kinetiq). An Arbitrum Orbit L2 on top of HyperEVM, gas paid in HYPE.
 
 ---
