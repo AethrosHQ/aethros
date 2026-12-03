@@ -1,0 +1,11 @@
+**/node_modules
+**/.env
+**/.env.*
+.git
+web
+contracts
+art
+docs
+scripts
+keeper/test
+keeper/scripts
