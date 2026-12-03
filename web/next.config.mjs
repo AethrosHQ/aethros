@@ -11,6 +11,12 @@ const nextConfig = {
       "./node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-*-normal.woff",
     ],
     "/api/pfp/[id]": ["./public/layers/**/*"],
+    "/opengraph-image": [
+      "./public/layers/**/*",
+      "./node_modules/geist/dist/fonts/geist-sans/Geist-SemiBold.ttf",
+      "./node_modules/geist/dist/fonts/geist-mono/GeistMono-Regular.ttf",
+      "./node_modules/@fontsource/instrument-serif/files/instrument-serif-latin-400-italic.woff",
+    ],
   },
   webpack: (config) => {
     config.resolve.fallback = { ...config.resolve.fallback, "pino-pretty": false, lokijs: false, encoding: false };
