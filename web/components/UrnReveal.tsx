@@ -1,13 +1,23 @@
 "use client";
 import Link from "next/link";
+import { useEffect, useState } from "react";
+import { prefersReducedMotion } from "@/lib/motion";
 import { tierInfo } from "@/lib/tiers";
+import { RevealCinematic } from "./RevealCinematic";
 import { DownloadPfp, ShadeCardImage, shadeNumber } from "./ShadeCard";
 import { TierTag } from "./ui";
 
 export type RevealedShade = { id: bigint; tier: number };
 
-/** The summon result: each revealed Shade's card fades in, one after another. No theatrics. */
+/**
+ * The summon result. With motion on, the reveal first plays as a short cinematic over the page
+ * (RevealCinematic); the result underneath then shows each card with its tier, PFP and next steps.
+ */
 export function UrnReveal({ shades, onClose }: { shades: RevealedShade[]; onClose?: () => void }) {
+  const [cinematic, setCinematic] = useState(false);
+  useEffect(() => {
+    if (!prefersReducedMotion() && shades.length > 0) setCinematic(true);
+  }, [shades]);
   const summary = shades.map((s) => `#${s.id} ${tierInfo(s.tier).name}`).join(", ");
   const best = shades.reduce((m, s) => Math.max(m, s.tier), 0);
   const cols =
@@ -19,6 +29,7 @@ export function UrnReveal({ shades, onClose }: { shades: RevealedShade[]; onClos
 
   return (
     <div className="flex flex-col gap-8" aria-live="polite">
+      {cinematic && <RevealCinematic shades={shades} onDone={() => setCinematic(false)} />}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
         <div>
           <p className="label">Revealed</p>
